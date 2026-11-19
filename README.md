@@ -77,25 +77,35 @@ Relics are configured in `CONFIG.relics.pool`; `js/relics.js` tracks what the
 run owns and rolls the offers.
 
 ## Spin
-Flick the paddle as the ball hits it to curve the ball. A flick is any paddle
-movement of at least `flickSpeed` (6 units per tick). A slower move, or a
-still paddle, sends the ball straight.
+Swipe the paddle as the ball hits it to curve the ball. Spin is how much the
+ball's direction turns per tick: positive turns it clockwise on screen, so
+moving right curves the ball right and moving left curves it left.
 
-- **Fixed curve:** every flicked shot bends by the same total angle N
-  (`curveAngle`, 35°), away from the side you flicked: flick right and the
-  ball bends left, flick left and it bends right. How hard you flick
-  doesn't matter, so curved shots are predictable and learnable.
-- **Even turn:** the curve is spread evenly over `curveTicks` (40 ticks, about
-  2/3 s). After that the ball flies straight. Speed never changes.
-- **Walls and bricks:** wall and ceiling bounces keep the curve going. A brick
-  bounce ends it.
-- **Safety:** a curve can't flatten the ball into an endless sideways bounce.
+- **Paddle hit:** where the ball lands on the paddle sets the launch angle, as
+  in classic Breakout. The paddle's speed only adds curve: the spin is set to
+  `perPaddleSpeed` (0.15° per tick per unit of paddle speed), clamped to
+  ±`max` (2.5° per tick). It replaces any old spin, so a still paddle resets
+  it and a swipe the other way overrides it.
+- **In flight:** every tick the ball's direction turns by the spin at constant
+  speed, and the spin fades by `decay` (1.5% per tick), so the curve
+  straightens out. Full spin turns the ball by roughly 165° in total.
+- **Bounces:** a wall, ceiling or brick bounce reverses the spin and weakens it
+  (`spin = -spin × bounceFactor`, 0.7), so the ball doesn't curve straight
+  back into what it just hit.
+- **Safety:** spin can't flatten the ball into an endless sideways bounce.
   At least `minVerticalRatio` (30%) of its speed stays vertical.
-- **Trail:** a curving ball leaves a pink trail that fades as the curve runs
-  out.
+- **Visuals:** a white line from the center to the edge of the ball turns with
+  the spin (`visualTurn`), so you can see it. A spinning ball gets a pink aura
+  with two swirling arcs and a trail, and both grow with the spin.
 
-Balls split off by Splitter keep what's left of the curve. All numbers are in
-`CONFIG.spin`.
+Balls split off by Splitter keep the spin. All numbers are in `CONFIG.spin`.
+
+## Paddle and mouse
+Clicking the field captures the mouse (pointer lock; **Esc** releases it).
+While captured, the paddle follows raw mouse movement. When the paddle hits a
+wall it stops dead: it loses all its speed, and movement past the wall is
+thrown away, so moving the mouse back moves the paddle at once, however hard
+you pushed into the wall.
 
 ## Combo
 Every brick hit, including explosion hits, adds to the combo. Every
@@ -142,7 +152,7 @@ brick-breaker/
 │   ├── assets.js     image loading (shapes are drawn until images load)
 │   ├── render.js     drawing helpers (neon glow)
 │   ├── starfield.js  drifting, twinkling star background
-│   ├── input.js      mouse state (follows the cursor even in the gutter)
+│   ├── input.js      mouse state, pointer lock on click
 │   ├── paddle.js     Paddle class
 │   ├── ball.js       Ball class (position + velocity)
 │   ├── bricks.js     Brick entity + Bricks grid

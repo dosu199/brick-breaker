@@ -22,10 +22,13 @@ const Collision = {
     const paddleCenter = paddle.x + paddle.width / 2;
     const offset = Math.max(-1, Math.min(1, (ball.x - paddleCenter) / (paddle.width / 2)));
 
+    // where the ball lands sets the launch angle; the paddle's speed only
+    // adds curve, as spin
     const angle = offset * CONFIG.ball.maxBounceAngle;
     const speed = Math.hypot(ball.dx, ball.dy);
     ball.dx = speed * Math.sin(angle);
     ball.dy = -speed * Math.cos(angle);
+    ball.spinFromPaddle?.(paddle.velocity ?? 0);
 
     ball.y = paddle.y - ball.radius;
 
@@ -56,7 +59,7 @@ const Collision = {
         } else {
           ball.dy = -ball.dy;
         }
-        ball.spin = 0; // bouncing off a brick ends a curve
+        ball.bounceSpin(); // reverses and weakens the spin
         return hits;
       }
     }

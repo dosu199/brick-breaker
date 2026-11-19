@@ -214,8 +214,7 @@ class Game {
     const steps = Math.max(1, Math.ceil(ball.distancePerTick() / ball.radius));
     for (let i = 0; i < steps; i++) {
       ball.update(1 / steps);
-      if (Collision.ballPaddle(ball, this.paddle)) {
-        ball.spinFromPaddle(this.paddle);
+      if (Collision.ballPaddle(ball, this.paddle)) { // also sets the spin
         this.combo = 0;
       }
       if (this.barrierRemaining > 0 && Collision.ballBarrier(ball, this.barrierY())) {

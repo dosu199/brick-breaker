@@ -22,7 +22,18 @@ class Paddle {
     const mouseX = this.reversed ? this.world.width - input.mouseX : input.mouseX;
     const maxX = this.world.width - this.width;
     const previousX = this.x;
-    this.x = Math.max(0, Math.min(maxX, mouseX - this.width / 2));
+    const wantedX = mouseX - this.width / 2;
+    this.x = Math.max(0, Math.min(maxX, wantedX));
+
+    // Hitting a wall stops the paddle dead: it loses all its speed, and the
+    // mouse position is pulled back to the wall so that any movement the other
+    // way moves the paddle at once.
+    if (wantedX !== this.x) {
+      this.velocity = 0;
+      const center = this.x + this.width / 2;
+      input.mouseX = this.reversed ? this.world.width - center : center;
+      return;
+    }
 
     const { paddleSmoothing } = CONFIG.spin;
     this.velocity = this.velocity * paddleSmoothing + (this.x - previousX) * (1 - paddleSmoothing);

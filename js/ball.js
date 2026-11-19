@@ -14,6 +14,8 @@ class Ball {
     this.charges = 0;
     this.maxCharges = 0;
     this.spin = 0;
+    // which way the marker line on the ball points; spin turns it
+    this.angle = -Math.PI / 2;
     this.trail = [];
   }
 
@@ -24,7 +26,7 @@ class Ball {
     const copy = new Ball(this.world);
     Object.assign(copy, {
       x: this.x, y: this.y, speed: this.speed, speedScale: this.speedScale,
-      fireball: this.fireball, damage: this.damage, maxCharges: this.maxCharges, spin: this.spin,
+      fireball: this.fireball, damage: this.damage, maxCharges: this.maxCharges, spin: this.spin, angle: this.angle,
     });
     const turned = [angle, -angle].map(a => ({
       dx: this.dx * Math.cos(a) - this.dy * Math.sin(a),
@@ -47,13 +49,19 @@ class Ball {
     this.trail = [];
   }
 
-  // `spin` is the curve still to come, in radians: positive turns the path
-  // clockwise on screen. The paddle brushes the ball the way it moves, so the
-  // ball curves the other way: flicked right while going up, it bends left.
-  // A flick sets the full curve, anything slower sends the ball straight.
-  spinFromPaddle(paddle) {
-    const { flickSpeed, curveAngle } = CONFIG.spin;
-    this.spin = Math.abs(paddle.velocity) >= flickSpeed ? -Math.sign(paddle.velocity) * curveAngle : 0;
+  // A paddle hit sets the spin from the paddle's speed, replacing any old
+  // spin: moving right gives positive spin (curves right), a still paddle
+  // resets it, and a swipe the other way overrides it.
+  spinFromPaddle(paddleVelocity) {
+    const { perPaddleSpeed, max } = CONFIG.spin;
+    this.spin = Math.max(-max, Math.min(max, paddleVelocity * perPaddleSpeed));
+  }
+
+  // A wall or brick bounce reverses the spin and weakens it, so the ball
+  // doesn't curve straight back into what it just hit.
+  bounceSpin() {
+    this.spin = -this.spin * CONFIG.spin.bounceFactor;
+    if (Math.abs(this.spin) < CONFIG.spin.minSpin) this.spin = 0;
   }
 
   rotate(angle) {
@@ -62,15 +70,21 @@ class Ball {
     [this.dx, this.dy] = [this.dx * cos - this.dy * sin, this.dx * sin + this.dy * cos];
   }
 
-  // turn by a steady amount each tick until the whole curve is used up
+  // One integration step: the direction turns by the spin (clockwise for
+  // positive spin) at constant speed, and the spin fades.
   applySpin(step) {
     if (this.spin === 0) return;
-    const { curveAngle, curveTicks } = CONFIG.spin;
-    const turn = Math.sign(this.spin) * Math.min(Math.abs(this.spin), (curveAngle / curveTicks) * step);
-    this.rotate(turn);
-    this.spin -= turn;
-    if (Math.abs(this.spin) < 1e-9) this.spin = 0;
+    this.rotate(this.spin * step);
+    this.angle += this.spin * CONFIG.spin.visualTurn * step;
+
+    this.spin *= Math.pow(CONFIG.spin.decay, step);
+    if (Math.abs(this.spin) < CONFIG.spin.minSpin) this.spin = 0;
     this.keepVertical();
+  }
+
+  // how strong the spin is, from 0 to 1
+  spinStrength() {
+    return Math.min(1, Math.abs(this.spin) / CONFIG.spin.max);
   }
 
   // never let spin flatten the ball into an endless sideways rally
@@ -101,15 +115,18 @@ class Ball {
       this.x = this.radius;
       this.dx = Math.abs(this.dx);
       this.charge();
+      this.bounceSpin();
     } else if (this.x > maxX) {
       this.x = maxX;
       this.dx = -Math.abs(this.dx);
       this.charge();
+      this.bounceSpin();
     }
     if (this.y < this.radius) {
       this.y = this.radius;
       this.dy = Math.abs(this.dy);
       this.charge();
+      this.bounceSpin();
     }
   }
 
@@ -128,16 +145,62 @@ class Ball {
     if (this.spin !== 0) this.drawTrail(ctx);
     ctx.save();
     ctx.translate(this.x, this.y);
+    if (this.spin !== 0) this.drawAura(ctx);
+    ctx.save();
     if (this.fireball) ctx.rotate(Math.atan2(this.dy, this.dx));
     drawCached(ctx, key, -size / 2, -size / 2, size, size, glowBlur,
       (target, x, y) => withGlow(target, glowColor, glowBlur, () => this.paint(target, x, y, size, image)));
+    ctx.restore();
+    this.drawMarker(ctx);
     if (this.charges > 0) this.drawCharges(ctx);
     ctx.restore();
   }
 
-  // a fading tail that shows the curve; it dims as the curve runs out
+  // a line from the center to the edge, so you can see the ball turn
+  drawMarker(ctx) {
+    ctx.save();
+    ctx.strokeStyle = CONFIG.spin.markerColor;
+    ctx.lineWidth = Math.max(1.5, this.radius * 0.25);
+    ctx.lineCap = 'round';
+    ctx.globalAlpha = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(this.angle) * this.radius, Math.sin(this.angle) * this.radius);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // A glow and two swirling arcs that grow with the spin and turn with the ball,
+  // so a strongly spinning ball looks more powerful.
+  drawAura(ctx) {
+    const strength = this.spinStrength();
+    const radius = this.radius * (1.3 + 1.2 * strength);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = CONFIG.spin.auraColor;
+    ctx.globalAlpha = 0.12 + 0.28 * strength;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = CONFIG.spin.auraColor;
+    ctx.lineWidth = 1.5 + 2.5 * strength;
+    ctx.lineCap = 'round';
+    ctx.globalAlpha = 0.5 + 0.5 * strength;
+    const sweep = 0.6 + 1.4 * strength;
+    for (const offset of [0, Math.PI]) {
+      const start = this.angle + offset;
+      ctx.beginPath();
+      if (this.spin > 0) ctx.arc(0, 0, radius, start - sweep, start);
+      else ctx.arc(0, 0, radius, start, start + sweep);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // a fading tail that shows the curve; it dims as the spin fades
   drawTrail(ctx) {
-    const strength = Math.min(1, Math.abs(this.spin) / CONFIG.spin.curveAngle);
+    const strength = this.spinStrength();
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = CONFIG.spin.trailColor;

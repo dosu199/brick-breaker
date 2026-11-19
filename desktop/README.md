@@ -31,8 +31,8 @@ npm install
 - `scripts/copy-web.mjs` copies `index.html`, `css/`, `js/` and `img/` from the
   game into `dist/` and adds `desktop.js` to the copied `index.html`.
 - `web/desktop.js` holds the desktop-only tweaks: **F** toggles real window
-  fullscreen (**Esc** leaves it), no right-click menu, and clicking the field
-  locks the mouse to the window so it can't slip out mid-flick (**Esc**
+  fullscreen (**Esc** leaves it) and no right-click menu. Clicking the field
+  locks the mouse in the game itself (`js/input.js`, **Esc**
   releases it).
 - `src-tauri/` is the Rust shell and the window settings
   (`tauri.conf.json`: 1280x800, at least 900x600). Dev tools are only in

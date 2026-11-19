@@ -599,3 +599,29 @@ test('a partial hit chips a few sparks without the shockwave ring', () => {
   assert.equal(particles.sparks.length, Math.round(CONFIG.particles.count * 0.35));
   assert.equal(particles.rings.length, 0);
 });
+
+test('with the mouse captured the paddle follows raw movement, clamped to the field', () => {
+  const listeners = {};
+  const canvas = {
+    clientWidth: 600,
+    getBoundingClientRect: () => ({ left: 0 }),
+    addEventListener: (type, handler) => { listeners[type] = handler; },
+    requestPointerLock() { document.pointerLockElement = canvas; },
+  };
+  const document = { pointerLockElement: null };
+  const { Input } = loadScripts(['input.js'], ['Input'], {
+    document,
+    window: { addEventListener: (type, handler) => { listeners[`window:${type}`] = handler; } },
+  });
+  const input = new Input(canvas, { width: 1200, height: 600 });
+
+  listeners.mousedown();
+  assert.equal(document.pointerLockElement, canvas, 'a click captures the mouse');
+
+  listeners['window:mousemove']({ movementX: 50 });
+  assert.equal(input.mouseX, 700, 'moves by the raw movement, in game units');
+  listeners['window:mousemove']({ movementX: 10000 });
+  assert.equal(input.mouseX, 1200, 'never past the edge of the field');
+  listeners['window:mousemove']({ movementX: -10 });
+  assert.equal(input.mouseX, 1180, 'so moving back works at once');
+});

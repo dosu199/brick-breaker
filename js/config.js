@@ -39,16 +39,25 @@ const CONFIG = {
     fireballSpriteScale: 3,
   },
 
-  // Flicking the paddle as the ball hits it curves the ball. A flick is any
-  // paddle movement of at least `flickSpeed` per tick; it always curves the
-  // ball by the same total `curveAngle`, spread evenly over `curveTicks`, in
-  // the direction of the flick. No flick, no curve.
+  // Spin is how much the ball's direction turns per tick, in radians;
+  // positive turns it clockwise on screen. A paddle hit sets it from the
+  // paddle's speed: moving right gives positive spin, so the ball curves
+  // right. Where the ball lands still sets the launch angle; the swipe only
+  // adds curve. Every tick the direction turns by the spin at constant speed,
+  // and the spin fades by `decay`. Wall and brick bounces reverse it and
+  // weaken it by `bounceFactor`, so the ball doesn't curve straight back into
+  // what it just hit.
   spin: {
-    flickSpeed: 6, // world units per tick
-    curveAngle: 35 * Math.PI / 180, // N: the total turn of a curved shot
-    curveTicks: 40, // how long the turn takes
+    perPaddleSpeed: 0.15 * Math.PI / 180, // 0.15 degrees per tick per unit of paddle speed
+    max: 2.5 * Math.PI / 180, // at most 2.5 degrees per tick either way
+    decay: 0.985,
+    bounceFactor: 0.7, // a wall or brick bounce: spin = -spin x this
+    minSpin: 0.0005, // weaker spin is dropped
     paddleSmoothing: 0.5, // how much of the previous paddle speed carries over
     minVerticalRatio: 0.3, // a curving ball always keeps this much of its speed vertical
+    visualTurn: 5, // how fast the marker line on the ball turns, per unit of spin
+    markerColor: '#ffffff',
+    auraColor: '#e879f9',
     trailLength: 10,
     trailColor: '#e879f9',
   },
