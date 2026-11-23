@@ -68,8 +68,9 @@ class Ball {
   reset(paddle: Paddle): void {
     this.x = paddle.x + paddle.width / 2;
     this.y = paddle.y - this.radius;
-    this.dx = this.speed;
-    this.dy = -this.speed;
+    // launch straight up, at the same speed the old diagonal launch had
+    this.dx = 0;
+    this.dy = -Math.hypot(this.speed, this.speed);
     this.spin = 0;
     this.trail = [];
     this.startTick();

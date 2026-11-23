@@ -349,7 +349,8 @@ test('clearing a level moves to the next one, keeping score and lives, with a fa
   });
 
   game.update(0);
-  assert.equal(game.ball.dx, game.ball.speed, 'the ball launches at the level speed');
+  assert.equal(game.ball.dx, 0, 'the ball launches straight up');
+  assert.equal(game.ball.dy, -Math.hypot(game.ball.speed, game.ball.speed), 'at the level speed');
 });
 
 test('clearing the last level wins, and a new game starts back at level 1', () => {
