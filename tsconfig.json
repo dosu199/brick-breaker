@@ -1,0 +1,22 @@
+{
+  // The game is a set of plain browser scripts that share globals (no
+  // modules), loaded in order by index.html. tsc compiles src/*.ts into the
+  // same plain scripts in js/, which index.html, the tests and the desktop
+  // app load as before.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "none",
+    "moduleDetection": "legacy",
+    "rootDir": "src",
+    "outDir": "js",
+    "strict": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "useDefineForClassFields": false,
+    "removeComments": false,
+    "newLine": "lf",
+    "skipLibCheck": true
+  },
+  "include": ["src/**/*.ts"]
+}

@@ -2,10 +2,30 @@
 
 Play game: https://dosu199.github.io/brick-breaker/
 
-Plain HTML + Canvas + JavaScript. No build step.
+TypeScript + HTML + Canvas. The game is written in TypeScript in `src/` and
+compiled to plain browser scripts in `js/`. The compiled `js/` is committed,
+so the page runs straight from the repo with no build at play time.
 
 ## Run
 Open `index.html` in a browser.
+
+## Develop
+```
+npm install
+npm run watch      # recompile src/ into js/ on every save
+npm run build      # compile once
+npm run typecheck  # type-check without writing js/
+npm test           # compile, then run the tests
+```
+Edit the `.ts` files in `src/`, never `js/`: it is overwritten on every
+build. Commit the rebuilt `js/` together with the `src/` change, since GitHub
+Pages and the desktop app use `js/` as it is in the repo.
+
+The files are plain scripts that share globals (no `import`/`export`),
+loaded in order by `index.html`. Shared types (`World`, `RelicConfig`,
+`PowerUpKind`, ...) are in `src/types.d.ts`. Type checking is strict, and
+`CONFIG` lists such as power-ups, relics and level maps are checked against
+those types, so a misspelled power-up or relic id fails the build.
 
 Move the mouse to steer the paddle and click to launch the ball. Clear all five
 levels to win; after you win or lose, click to play again. Press **F** to toggle
@@ -18,7 +38,7 @@ and it looks and plays the same on every screen: same field, same distances,
 only sharper on bigger monitors. Score and level sit in a panel to its left;
 lives, relics and the fullscreen hint in a panel to its right. The panels fill
 the space beside the field and are at least `--panel-min` (170px) wide;
-`main.js` works out the field's size from the window, `--gutter` and
+`main.ts` works out the field's size from the window, `--gutter` and
 `--panel-min` in `css/style.css`.
 
 Bricks start `offsetTop` (50) below the top edge, leaving room for the ball to
@@ -73,27 +93,39 @@ listed in an owned relic's `conflicts` is not offered.
 With Splitter you lose a life only when the last ball falls. Losing a life
 always brings you back to a single ball.
 
-Relics are configured in `CONFIG.relics.pool`; `js/relics.js` tracks what the
+Relics are configured in `CONFIG.relics.pool`; `src/relics.ts` tracks what the
 run owns and rolls the offers.
 
 ## Spin
 Swipe the paddle as the ball hits it to curve the ball. Spin is how much the
-ball's direction turns per tick: positive turns it clockwise on screen, so
-moving right curves the ball right and moving left curves it left.
+ball spins: moving right spins it clockwise, and the ball goes the opposite
+way to the swipe. A right swipe sends it off to the left and curves it left; a
+left swipe sends it right.
 
 - **Paddle hit:** where the ball lands on the paddle sets the launch angle, as
-  in classic Breakout. The paddle's speed only adds curve: the spin is set to
-  `perPaddleSpeed` (0.15° per tick per unit of paddle speed), clamped to
-  ±`max` (2.5° per tick). It replaces any old spin, so a still paddle resets
-  it and a swipe the other way overrides it.
+  in classic Breakout. A swipe sends the ball the opposite way: swiping
+  right spins it clockwise, tilts the launch to the left by up to
+  `launchKick` (25°) and curves it left; swiping left does the mirror. The
+  launch never goes past the 60° edge angle. Set `direction` to 1 to make
+  the ball go with the swipe instead. The paddle speed is
+  averaged over the last `paddleWindow` ticks (100 ms), so the same swipe
+  gives the same spin every time. The spin is `max × tanh(speed / fullSpeed)`:
+  it rises smoothly with the swipe and levels off at `max` (0.9° per tick)
+  with no hard cut-off. It replaces any old spin, so a still paddle resets it
+  and a swipe the other way overrides it.
 - **In flight:** every tick the ball's direction turns by the spin at constant
-  speed, and the spin fades by `decay` (1.5% per tick), so the curve
-  straightens out. Full spin turns the ball by roughly 165° in total.
-- **Bounces:** a wall, ceiling or brick bounce reverses the spin and weakens it
-  (`spin = -spin × bounceFactor`, 0.7), so the ball doesn't curve straight
-  back into what it just hit.
-- **Safety:** spin can't flatten the ball into an endless sideways bounce.
-  At least `minVerticalRatio` (30%) of its speed stays vertical.
+  speed, and the spin fades slowly by `decay` (2% per tick), so the ball flies
+  a smooth arc instead of hooking off the paddle. On the way up to the bricks a
+  slow swipe bends it about 8°, a medium one 20–30° and a hard one about 37°.
+- **Bounces:** a wall, ceiling, brick or barrier bounce reverses the spin and
+  weakens it (`spin = -spin × bounceFactor`, 0.7). The bounce mirrors the
+  curve, so the ball doesn't bend straight back into what it just hit.
+- **Never flat:** spin can't turn the ball into an endless sideways bounce. As
+  the ball nears 68° from vertical (`minVerticalRatio`), a curve that would
+  flatten it eases off smoothly (`easeBand`), so the path rounds off instead
+  of kinking. A curve back toward vertical is never slowed.
+- **Smooth drawing:** the game runs at 60 ticks a second, but balls are drawn
+  between their last two positions, so they glide on faster screens too.
 - **Visuals:** a white line from the center to the edge of the ball turns with
   the spin (`visualTurn`), so you can see it. A spinning ball gets a pink aura
   with two swirling arcs and a trail, and both grow with the spin.
@@ -147,23 +179,26 @@ brick-breaker/
 ├── index.html      page + canvas, loads scripts in order
 ├── css/style.css
 ├── img/            SVG sprites (paddle, ball, comet, brick panel, power-up badges)
-├── js/
-│   ├── config.js     all settings (sizes, speeds, colors, power-ups, sprites, level maps)
-│   ├── assets.js     image loading (shapes are drawn until images load)
-│   ├── render.js     drawing helpers (neon glow)
-│   ├── starfield.js  drifting, twinkling star background
-│   ├── input.js      mouse state, pointer lock on click
-│   ├── paddle.js     Paddle class
-│   ├── ball.js       Ball class (position + velocity)
-│   ├── bricks.js     Brick entity + Bricks grid
-│   ├── collision.js  circle-rect checks and bounce logic
-│   ├── powerup.js    falling power-up
-│   ├── particles.js  spark and shockwave explosions when bricks break
-│   ├── relics.js     run-long upgrades: owned stacks and random offers
-│   ├── hud.js        score, level progress and lives bar above the game
-│   ├── game.js       game state, levels, resize/scaling, fixed-timestep loop
-│   └── main.js       entry point, resize + fullscreen key
-└── tests/            node:test suites
+├── tsconfig.json   TypeScript settings: src/ compiles to js/
+├── src/            the game, in TypeScript (edit these)
+│   ├── types.d.ts    shared types
+│   ├── config.ts     all settings (sizes, speeds, colors, power-ups, sprites, level maps)
+│   ├── assets.ts     image loading (shapes are drawn until images load)
+│   ├── render.ts     drawing helpers (neon glow)
+│   ├── starfield.ts  drifting, twinkling star background
+│   ├── input.ts      mouse state, pointer lock on click
+│   ├── paddle.ts     Paddle class
+│   ├── ball.ts       Ball class (position + velocity)
+│   ├── bricks.ts     Brick entity + Bricks grid
+│   ├── collision.ts  circle-rect checks and bounce logic
+│   ├── powerup.ts    falling power-up
+│   ├── particles.ts  spark and shockwave explosions when bricks break
+│   ├── relics.ts     run-long upgrades: owned stacks and random offers
+│   ├── hud.ts        score, level progress and lives bar above the game
+│   ├── game.ts       game state, levels, resize/scaling, fixed-timestep loop
+│   └── main.ts       entry point, resize + fullscreen key
+├── js/             compiled output of src/ (generated, committed)
+└── tests/          node:test suites, run against js/
 ```
 
 ## Power-ups
@@ -201,13 +236,14 @@ Drawing uses each brick's stored coordinates without changing game state, so
 rendering and collision detection can use the same positions.
 
 ## Tests
-Run `npm test` (or `node --test`) with Node.js 20+. No dependencies are required.
+Run `npm install` once, then `npm test`, with Node.js 20+. It compiles `src/`
+into `js/` and runs the tests against the compiled scripts.
 
 ## Look
 A modern space theme. The nebula is a CSS background on the canvas
 (`css/style.css`); the game draws a parallax starfield (`CONFIG.stars`) and
 neon sprites on top. Glows come from the canvas `shadowBlur` (the `glowColor` /
-`glowBlur` settings in `config.js`), not from the images, so the sprites stay
+`glowBlur` settings in `src/config.ts`), not from the images, so the sprites stay
 tight to their hit areas.
 
 Breaking a brick bursts sparks in its color (some white-hot) with a faint
@@ -216,13 +252,13 @@ glow instead of `shadowBlur`, and are capped at `max` sparks so long fireball
 chains stay at 60 fps.
 
 **Performance:** `shadowBlur` and scaled SVGs are too slow to redraw every frame
-(a full screen of bricks dropped to ~15 fps). `drawCached` in `js/render.js`
+(a full screen of bricks dropped to ~15 fps). `drawCached` in `src/render.ts`
 paints each distinct look once into an offscreen canvas and copies it after
 that, so give new sprites a cache key that changes whenever their look does.
 Stars are drawn with pixel-snapped `fillRect`, the cheapest canvas operation.
 
 ## Sprites
-Image paths live in `config.js`. To replace the art, drop new files into `img/`
+Image paths live in `src/config.ts`. To replace the art, drop new files into `img/`
 (or point the config elsewhere). The images are drawn at about 3× their
 on-screen size so they stay sharp on high-DPI screens.
 
