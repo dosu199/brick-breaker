@@ -274,3 +274,4 @@ on-screen size so they stay sharp on high-DPI screens.
   color, leaving a neon rim and "indicator" slits of that color showing.
 - **Power-ups** (`img/pu-<type>.svg`, 66×66): hexagonal badges with neon line
   icons. Green and blue are good, red is bad.
+
