@@ -16,19 +16,17 @@ const Collision = {
             ball.x - ball.radius <= paddle.x + paddle.width;
         if (!hit)
             return false;
+        // Where the ball lands sets the launch angle, as in classic Breakout. A
+        // fast swipe overrides that. The ball then leaves straight up and its
+        // spin alone decides where it goes.
+        const velocity = paddle.velocity ?? 0;
         const paddleCenter = paddle.x + paddle.width / 2;
         const offset = Math.max(-1, Math.min(1, (ball.x - paddleCenter) / (paddle.width / 2)));
-        // Where the ball lands sets the launch angle, and a moving paddle tilts
-        // it the way CONFIG.spin.direction says: against the swipe by default,
-        // so a right swipe sends the ball off to the left, where it keeps curving.
-        const { maxBounceAngle } = CONFIG.ball;
-        const { launchKick, fullSpeed, direction } = CONFIG.spin;
-        const kick = direction * launchKick * Math.tanh((paddle.velocity ?? 0) / fullSpeed);
-        const angle = Math.max(-maxBounceAngle, Math.min(maxBounceAngle, offset * maxBounceAngle + kick));
+        const angle = Math.abs(velocity) > CONFIG.spin.spinLaunchSpeed ? 0 : offset * CONFIG.ball.maxBounceAngle;
         const speed = Math.hypot(ball.dx, ball.dy);
         ball.dx = speed * Math.sin(angle);
         ball.dy = -speed * Math.cos(angle);
-        ball.spinFromPaddle?.(paddle.velocity ?? 0);
+        ball.spinFromPaddle?.(velocity);
         ball.y = paddle.y - ball.radius;
         return true;
     },
@@ -52,11 +50,12 @@ const Collision = {
                     continue;
                 if (Math.abs(overlap.distX) > Math.abs(overlap.distY)) {
                     ball.dx = -ball.dx;
+                    ball.bounceSpin(Math.sign(overlap.distX), 0);
                 }
                 else {
                     ball.dy = -ball.dy;
+                    ball.bounceSpin(0, Math.sign(overlap.distY));
                 }
-                ball.bounceSpin(); // reverses and weakens the spin
                 return hits;
             }
         }
@@ -67,7 +66,7 @@ const Collision = {
             return false;
         ball.y = barrierY - ball.radius;
         ball.dy = -ball.dy;
-        ball.bounceSpin();
+        ball.bounceSpin(0, -1);
         return true;
     },
     paddlePowerUp(powerUp, paddle) {

@@ -11,7 +11,7 @@ class Ball {
   damage: number;
   charges: number;
   maxCharges: number;
-  /** How much the direction turns per tick, in radians; positive is clockwise. */
+  /** How much the direction turns per unit travelled, in radians; positive is clockwise. */
   spin: number;
   angle: number;
   /** Where the ball was at the start of the tick, to draw it between ticks. */
@@ -83,20 +83,35 @@ class Ball {
     this.prevAngle = this.angle;
   }
 
-  // A paddle hit sets the spin from the paddle's speed, replacing any old
-  // spin: moving right gives positive spin (curves right), a still paddle
-  // resets it, and a swipe the other way overrides it.
+  // A paddle hit sets the spin from the paddle's speed and replaces any old
+  // spin. A paddle moving right spins the ball counter-clockwise, which is
+  // negative spin. A still paddle clears the spin.
   spinFromPaddle(paddleVelocity: number): void {
     const { fullSpeed, max } = CONFIG.spin;
-    this.spin = max * Math.tanh(paddleVelocity / fullSpeed);
+    this.spin = -Math.sign(paddleVelocity) * max * Math.tanh((paddleVelocity / fullSpeed) ** 2);
     if (Math.abs(this.spin) < CONFIG.spin.minSpin) this.spin = 0;
   }
 
-  // A wall or brick bounce reverses the spin and weakens it, so the ball
-  // doesn't curve straight back into what it just hit.
-  bounceSpin(): void {
-    this.spin = -this.spin * CONFIG.spin.bounceFactor;
-    if (Math.abs(this.spin) < CONFIG.spin.minSpin) this.spin = 0;
+  // Called after a bounce off a surface, once the ball has been reflected.
+  // `nx`, `ny` point from the surface toward the ball, for example (1, 0) for
+  // the left wall. The spinning ball rubs on the surface, and the friction
+  // pushes it along the surface. A counter-clockwise ball's left side moves
+  // down, so the left wall pushes it up and it climbs the wall. The friction
+  // also weakens the spin, but the ball keeps spinning the same way.
+  bounceSpin(nx: number, ny: number): void {
+    if (this.spin === 0) return;
+    const speed = Math.hypot(this.dx, this.dy);
+    const push = -(this.spin / CONFIG.spin.max) * CONFIG.spin.bounceKick * speed;
+    const dx = this.dx + push * ny;
+    const dy = this.dy - push * nx;
+    const scale = speed / Math.hypot(dx, dy);
+    this.dx = dx * scale;
+    this.dy = dy * scale;
+
+    this.spin *= CONFIG.spin.bounceFactor;
+    if (Math.abs(this.spin) >= CONFIG.spin.minSpin) return;
+    this.spin = 0;
+    this.keepVertical();
   }
 
   rotate(angle: number): void {
@@ -105,16 +120,13 @@ class Ball {
     [this.dx, this.dy] = [this.dx * cos - this.dy * sin, this.dx * sin + this.dy * cos];
   }
 
-  // One integration step: the direction turns by the spin (clockwise for
-  // positive spin) at constant speed, and the spin fades.
+  // One integration step. The direction turns by the spin times the distance
+  // the ball moves, at constant speed. The spin itself stays the same until
+  // the ball bounces off something.
   applySpin(step: number): void {
     if (this.spin === 0) return;
-    this.rotate(this.turnRate() * step * this.flattenEase());
-    this.angle += this.spin * CONFIG.spin.visualTurn * step;
-
-    this.spin *= Math.pow(CONFIG.spin.decay, step);
-    if (Math.abs(this.spin) < CONFIG.spin.minSpin) this.spin = 0;
-    this.keepVertical();
+    this.rotate(this.spin * this.distancePerTick() * step);
+    this.angle += (this.spin / CONFIG.spin.max) * CONFIG.spin.visualTurn * step;
   }
 
   // how strong the spin is, from 0 to 1
@@ -122,25 +134,7 @@ class Ball {
     return Math.min(1, Math.abs(this.spin) / CONFIG.spin.max);
   }
 
-  // How much the direction turns per tick: the spin, the way
-  // `CONFIG.spin.direction` says (-1: a ball spinning clockwise curves left).
-  turnRate(): number {
-    return this.spin * CONFIG.spin.direction;
-  }
-
-  // 1 normally; when the spin is turning the ball flatter, it drops smoothly
-  // to 0 as the ball nears the steepest angle allowed, so the path rounds
-  // off instead of kinking. Turning back toward vertical is never eased.
-  flattenEase(): number {
-    const flattening = this.turnRate() * this.dx * this.dy < 0;
-    if (!flattening) return 1;
-    const { minVerticalRatio, easeBand } = CONFIG.spin;
-    const ratio = Math.abs(this.dy) / Math.hypot(this.dx, this.dy);
-    const t = Math.max(0, Math.min(1, (ratio - minVerticalRatio) / easeBand));
-    return t * t * (3 - 2 * t);
-  }
-
-  // never let spin flatten the ball into an endless sideways rally
+  // Turns a ball that has lost its spin away from a flat, endless sideways rally.
   keepVertical(): void {
     const speed = Math.hypot(this.dx, this.dy);
     const minDy = speed * CONFIG.spin.minVerticalRatio;
@@ -168,18 +162,18 @@ class Ball {
       this.x = this.radius;
       this.dx = Math.abs(this.dx);
       this.charge();
-      this.bounceSpin();
+      this.bounceSpin(1, 0);
     } else if (this.x > maxX) {
       this.x = maxX;
       this.dx = -Math.abs(this.dx);
       this.charge();
-      this.bounceSpin();
+      this.bounceSpin(-1, 0);
     }
     if (this.y < this.radius) {
       this.y = this.radius;
       this.dy = Math.abs(this.dy);
       this.charge();
-      this.bounceSpin();
+      this.bounceSpin(0, 1);
     }
   }
 
@@ -215,13 +209,26 @@ class Ball {
     this.angle = angle;
   }
 
-  // a line from the center to the edge, so you can see the ball turn
+  // A line from the center to the edge, so you can see the ball turn. A
+  // spinning ball also gets a faded wedge over the angle the line swept in
+  // the last tick, like a motion blur, so fast spin reads as a smooth blur
+  // instead of a line jumping around.
   drawMarker(ctx: DrawingContext): void {
     ctx.save();
+    if (this.spin !== 0) {
+      const sweep = (this.spin / CONFIG.spin.max) * CONFIG.spin.visualTurn;
+      ctx.fillStyle = CONFIG.spin.markerColor;
+      ctx.globalAlpha = 0.35;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, this.radius, this.angle - sweep, this.angle, sweep < 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
     ctx.strokeStyle = CONFIG.spin.markerColor;
-    ctx.lineWidth = Math.max(1.5, this.radius * 0.25);
+    ctx.lineWidth = Math.max(2, this.radius * 0.3);
     ctx.lineCap = 'round';
-    ctx.globalAlpha = 0.9;
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.lineTo(Math.cos(this.angle) * this.radius, Math.sin(this.angle) * this.radius);

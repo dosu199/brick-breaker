@@ -37,6 +37,7 @@ function createDrawingContext() {
     },
     stroke() {},
     moveTo() {},
+    closePath() {},
     lineTo() {},
     setTransform() {},
     getTransform() {

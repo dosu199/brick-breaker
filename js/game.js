@@ -202,6 +202,7 @@ class Game {
             ball.update(1 / steps);
             if (Collision.ballPaddle(ball, this.paddle)) { // also sets the spin
                 this.combo = 0;
+                this.spinHit = { strength: ball.spinStrength(), paddleSpeed: Math.abs(this.paddle.velocity), x: ball.x, at: this.now };
             }
             if (this.barrierRemaining > 0 && Collision.ballBarrier(ball, this.barrierY())) {
                 this.particles.burst(ball.x - 6, this.barrierY() - 2, 12, 2, CONFIG.barrier.color, 0.4);
@@ -342,8 +343,10 @@ class Game {
             this.drawUpgrades();
             return;
         }
-        if (this.state === 'playing')
+        if (this.state === 'playing') {
             this.drawCombo();
+            this.drawSpinReadout();
+        }
         const message = this.currentMessage();
         if (message)
             this.drawMessage(message);
@@ -369,6 +372,28 @@ class Game {
         ctx.fillStyle = '#94a3b8';
         ctx.font = `600 13px ${UI_FONT}`;
         ctx.fillText(`${this.combo} HIT COMBO`, centerX, y + 22);
+        ctx.restore();
+    }
+    // Shows the spin and paddle speed of the last hit for a moment, fading out.
+    drawSpinReadout() {
+        const hit = this.spinHit;
+        if (!hit)
+            return;
+        const fade = 1 - (this.now - hit.at) / CONFIG.spin.readoutMs;
+        if (fade <= 0)
+            return;
+        const ctx = this.ctx;
+        const x = Math.max(60, Math.min(this.world.width - 60, hit.x));
+        const y = this.paddle.y - 40;
+        ctx.save();
+        ctx.globalAlpha = fade;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = CONFIG.spin.auraColor;
+        ctx.font = `800 20px ${UI_FONT}`;
+        ctx.fillText(`SPIN ${Math.round(hit.strength * 100)}%`, x, y);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = `600 12px ${UI_FONT}`;
+        ctx.fillText(`paddle speed ${hit.paddleSpeed.toFixed(1)}`, x, y + 16);
         ctx.restore();
     }
     drawUpgrades() {

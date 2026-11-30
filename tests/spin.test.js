@@ -55,7 +55,7 @@ test('hitting a wall kills the paddle speed, and moving back works at once', () 
   assert.ok(paddle.velocity < 0);
 });
 
-test('a paddle hit spins the ball and sends it the way the setting says, smoothly capped, replacing old spin', () => {
+test('a paddle hit spins the ball from the paddle speed, smoothly capped, replacing old spin', () => {
   const exports = load();
   const { CONFIG, Collision } = exports;
   const game = createGame(exports);
@@ -70,59 +70,92 @@ test('a paddle hit spins the ball and sends it the way the setting says, smoothl
     return ball.spin;
   };
 
-  assert.ok(near(hitWith(10), max * Math.tanh(10 / fullSpeed)), 'rises smoothly with the paddle speed');
-  assert.ok(hitWith(20) > hitWith(10) && hitWith(10) > hitWith(5), 'faster swipes spin more');
-  assert.ok(hitWith(10) > 0, 'moving right spins it clockwise');
-  assert.ok(hitWith(-10) < 0, 'moving left gives negative spin');
-  assert.ok(near(hitWith(1000), max), 'levels off at the maximum');
-  assert.ok(near(hitWith(-1000), -max));
-  assert.equal(hitWith(0, max), 0, 'a still paddle resets old spin');
-  assert.ok(near(hitWith(-10, max), -max * Math.tanh(10 / fullSpeed)), 'a swipe the other way overrides it');
+  assert.ok(near(hitWith(10), -max * Math.tanh((10 / fullSpeed) ** 2)), 'grows with the square of the paddle speed');
+  assert.ok(hitWith(20) < hitWith(10) && hitWith(10) < hitWith(5), 'faster swipes spin more');
+  assert.ok(hitWith(10) < 0, 'moving right spins it counter-clockwise');
+  assert.ok(hitWith(-10) > 0, 'moving left spins it clockwise');
+  assert.ok(near(hitWith(1000), -max), 'levels off at the maximum');
+  assert.ok(near(hitWith(-1000), max));
+  assert.equal(hitWith(0, max), 0, 'a still paddle clears old spin');
+  assert.ok(near(hitWith(-10, -max), max * Math.tanh((10 / fullSpeed) ** 2)), 'a swipe the other way overrides it');
+});
 
-  // the swipe adds curve only: the launch angle still comes from where the ball lands
-  const launch = velocity => {
+test('a slow paddle bounces the ball by where it lands, a fast one sends it straight up', () => {
+  const exports = load();
+  const { CONFIG, Collision } = exports;
+  const game = createGame(exports);
+  game.input.launchRequested = true;
+  game.update(0);
+  const { paddle, ball } = game;
+  const { spinLaunchSpeed } = CONFIG.spin;
+  const { maxBounceAngle } = CONFIG.ball;
+  const launch = (velocity, offset) => {
     paddle.velocity = velocity;
-    Object.assign(ball, { x: paddle.x + paddle.width / 2, y: paddle.y - ball.radius + 1, dx: 0, dy: 3 });
+    Object.assign(ball, { x: paddle.x + paddle.width / 2 * (1 + offset), y: paddle.y - ball.radius + 1, dx: 0, dy: 3 });
     Collision.ballPaddle(ball, paddle);
     return Math.atan2(ball.dx, -ball.dy);
   };
-  const { launchKick, direction } = CONFIG.spin;
-  assert.equal(direction, -1, 'the ball goes against the swipe');
-  assert.ok(near(launch(0), 0), 'a still paddle sends a center hit straight up');
-  assert.ok(launch(10) < 0, 'swiping right sends it off to the left');
-  assert.ok(launch(-10) > 0, 'swiping left sends it off to the right');
-  assert.ok(near(launch(10), direction * launchKick * Math.tanh(10 / fullSpeed)), 'tilted by the kick');
-  assert.ok(Math.abs(launch(20)) > Math.abs(launch(10)), 'a faster swipe sends it further');
-  paddle.velocity = 1000 * direction;
-  Object.assign(ball, { x: paddle.x + paddle.width, y: paddle.y - ball.radius + 1, dx: 0, dy: 3 });
-  Collision.ballPaddle(ball, paddle);
-  assert.ok(near(Math.atan2(ball.dx, -ball.dy), CONFIG.ball.maxBounceAngle), 'never past the steepest launch angle');
 
-  // through the real game loop: a right swipe sends it left and curves it left
+  assert.ok(near(launch(0, 0), 0), 'a center hit goes straight up');
+  assert.ok(near(launch(0, 1), maxBounceAngle), 'an edge hit goes off at the steepest angle');
+  assert.ok(near(launch(spinLaunchSpeed, -0.5), -maxBounceAngle / 2), 'at the threshold the landing spot still counts');
+  assert.ok(near(launch(spinLaunchSpeed + 0.1, 1), 0), 'above it the ball goes straight up');
+  assert.ok(near(launch(-spinLaunchSpeed - 0.1, -1), 0), 'swiping either way');
+
+  // through the real game loop: a right swipe sends it up and curves it left
   paddle.velocity = 20;
-  Object.assign(ball, { x: paddle.x + paddle.width / 2, y: paddle.y - ball.radius - 1, dx: 0, dy: 3, spin: 0 });
+  Object.assign(ball, { x: paddle.x + paddle.width, y: paddle.y - ball.radius - 1, dx: 0, dy: 3, spin: 0 });
   game.moveBall(ball);
-  assert.ok(ball.spin > 0);
-  const leaving = ball.dx;
-  assert.ok(leaving < 0, 'leaves to the left');
-  for (let i = 0; i < 5; i++) ball.update();
-  assert.ok(ball.dx < leaving, 'and curves further left');
+  assert.ok(ball.spin < 0);
+  for (let i = 0; i < 20; i++) ball.update();
+  assert.ok(ball.dx < 0, 'curves to the left');
 });
 
-test('spin turns the direction by the spin each tick at constant speed, and fades', () => {
+test('spin turns the direction by the spin times the distance travelled, and never fades in flight', () => {
   const { CONFIG, Ball } = load();
   const ball = new Ball({ width: 100000, height: 100000 });
-  const spin = CONFIG.spin.max;
+  const spin = -CONFIG.spin.max;
   Object.assign(ball, { x: 50000, y: 50000, dx: 0, dy: -10, spin });
   const heading = () => Math.atan2(ball.dx, -ball.dy);
 
   ball.update();
-  assert.ok(near(heading(), spin * CONFIG.spin.direction), 'turned by exactly the spin, the set way');
+  assert.ok(near(heading(), spin * 10), 'counter-clockwise spin turns the heading counter-clockwise');
   assert.ok(near(Math.hypot(ball.dx, ball.dy), 10), 'speed is unchanged');
-  assert.ok(near(ball.spin, spin * CONFIG.spin.decay), 'spin fades');
 
   for (let i = 0; i < 1000; i++) ball.update();
-  assert.equal(ball.spin, 0, 'and eventually stops');
+  assert.equal(ball.spin, spin, 'the spin is still all there');
+});
+
+test('the same spin flies the same curve at any ball speed', () => {
+  const { CONFIG, Ball } = load();
+  const headingAfter = (speedScale, distance) => {
+    const ball = new Ball({ width: 100000, height: 100000 });
+    Object.assign(ball, { x: 50000, y: 50000, dx: 0, dy: -10, spin: CONFIG.spin.max / 2, speedScale });
+    const ticks = distance / (10 * speedScale);
+    for (let i = 0; i < ticks; i++) ball.update();
+    return Math.atan2(ball.dx, -ball.dy);
+  };
+  assert.ok(near(headingAfter(1, 300), headingAfter(1.5, 300)));
+  assert.ok(near(headingAfter(1, 300), CONFIG.spin.max / 2 * 300), 'turned by spin x distance');
+});
+
+test('spin comes from how fast the paddle moves when it meets the ball, not from an earlier swipe', () => {
+  const { Paddle } = load();
+  const speedAfter = moves => {
+    const paddle = new Paddle({ width: 4000, height: 400 });
+    const input = { mouseX: 1000 };
+    paddle.update(input);
+    for (const move of moves) {
+      input.mouseX += move;
+      paddle.update(input);
+    }
+    return paddle.velocity;
+  };
+
+  const stillThenFast = speedAfter([0, 0, 0, 0, 0, 0, 30, 30, 30]);
+  const fastThenStopped = speedAfter([30, 30, 30, 30, 30, 30, 0, 0, 0]);
+  assert.equal(stillThenFast, 30, 'a swipe that has just started counts in full');
+  assert.equal(fastThenStopped, 0, 'a swipe that has already stopped gives nothing');
 });
 
 test('the paddle speed is averaged, so uneven mouse updates give a steady value', () => {
@@ -137,46 +170,43 @@ test('the paddle speed is averaged, so uneven mouse updates give a steady value'
     paddle.update(input);
     if (i >= 12) seen.push(paddle.velocity);
   }
-  for (const v of seen) assert.ok(Math.abs(v - 10) <= 20 / 6 + 1e-9, `steady near 10, got ${v}`);
+  const { paddleWindow } = load().CONFIG.spin;
+  for (const v of seen) assert.ok(Math.abs(v - 10) <= 20 / (2 * paddleWindow) + 1e-9, `steady near 10, got ${v}`);
 });
 
-test('a curving ball flies a smooth arc that bends a bounded amount', () => {
-  const { CONFIG, Ball } = load();
-  const ball = new Ball({ width: 100000, height: 100000 });
-  Object.assign(ball, { x: 50000, y: 50000, dx: 0, dy: -7.5, spin: CONFIG.spin.max * CONFIG.spin.direction });
-  const heading = () => Math.atan2(ball.dx, -ball.dy) * 180 / Math.PI;
-  const turns = [];
-  let last = heading();
-  for (let i = 0; i < 400; i++) {
+test('a really fast swipe loops the ball back down to the paddle without touching anything', () => {
+  const { CONFIG, Ball, Collision } = load();
+  const field = { width: 800, height: 960 };
+  const paddle = { x: 350, y: 938, width: 100, height: 12, velocity: 30 };
+  const ball = new Ball(field);
+  Object.assign(ball, { x: 400, y: paddle.y - ball.radius + 1, dx: 0, dy: 10 });
+  Collision.ballPaddle(ball, paddle);
+  const spin = ball.spin;
+  assert.ok(spin < 0, 'a right swipe spins it counter-clockwise');
+
+  let highest = ball.y;
+  for (let i = 0; i < 300 && !(ball.dy > 0 && ball.y >= paddle.y); i++) {
     ball.update();
-    turns.push(heading() - last);
-    last = heading();
+    highest = Math.min(highest, ball.y);
   }
-  for (let i = 1; i < turns.length; i++) assert.ok(turns[i] <= turns[i - 1] + 1e-9, 'the turn only ever eases off');
-  assert.ok(last > 30 && last < 55, `bends a clear but bounded amount, got ${last}`);
+  assert.equal(ball.spin, spin, 'no bounce on the way');
+  assert.ok(ball.dy > 0 && ball.y >= paddle.y, 'back down at the paddle');
+  assert.ok(ball.x > ball.radius && ball.x < 400, 'to the left of where it left');
+  const bricksEnd = field.height - paddle.height - CONFIG.paddle.bottomMargin - CONFIG.bricks.minPaddleGap;
+  assert.ok(highest > bricksEnd, 'without reaching the bricks');
 });
 
-test('a curve rounds off before the steepest angle instead of kinking', () => {
-  const { CONFIG, Ball } = load();
-  const ball = new Ball({ width: 100000, height: 100000 });
-  // already at 60 degrees, spinning flatter
-  Object.assign(ball, { x: 50000, y: 50000, dx: 7.5 * Math.sin(Math.PI / 3), dy: -7.5 * Math.cos(Math.PI / 3), spin: CONFIG.spin.max * CONFIG.spin.direction });
-  const heading = () => Math.atan2(ball.dx, -ball.dy);
-  let last = heading();
-  let lastTurn = Infinity;
-  for (let i = 0; i < 200; i++) {
-    ball.update();
-    const turn = heading() - last;
-    assert.ok(turn <= lastTurn + 1e-9, 'the turn shrinks smoothly');
-    last = heading();
-    lastTurn = turn;
-  }
-
-  // spin toward vertical is not slowed down
-  Object.assign(ball, { dx: 7.5 * Math.sin(Math.PI / 3), dy: -7.5 * Math.cos(Math.PI / 3), spin: -CONFIG.spin.max * CONFIG.spin.direction });
-  const before = heading();
-  ball.update();
-  assert.ok(near(before - heading(), CONFIG.spin.max), 'full turn back toward vertical');
+test('a slow swipe still gets the ball up to the bricks', () => {
+  const { CONFIG, Ball, Collision } = load();
+  const field = { width: 800, height: 960 };
+  const paddle = { x: 350, y: 938, width: 100, height: 12, velocity: 8 };
+  const ball = new Ball(field);
+  Object.assign(ball, { x: 400, y: paddle.y - ball.radius + 1, dx: 0, dy: 10 });
+  Collision.ballPaddle(ball, paddle);
+  const bricksEnd = field.height - paddle.height - CONFIG.paddle.bottomMargin - CONFIG.bricks.minPaddleGap;
+  for (let i = 0; i < 200 && ball.y > bricksEnd; i++) ball.update();
+  assert.ok(ball.y <= bricksEnd);
+  assert.ok(ball.x < 400, 'curving left on the way');
 });
 
 test('the ball is drawn between ticks, so it moves smoothly on fast screens', () => {
@@ -196,43 +226,102 @@ test('the ball is drawn between ticks, so it moves smoothly on fast screens', ()
   assert.equal(ball.x, 506, 'drawing does not move the ball');
 });
 
-test('a curve never flattens the ball into a sideways path', () => {
+test('a ball whose spin runs out at a bounce is turned away from a flat path', () => {
   const { CONFIG, Ball } = load();
-  const ball = new Ball({ width: 100000, height: 100000 });
-  Object.assign(ball, { x: 50000, y: 50000, dx: 9, dy: -4.4, spin: CONFIG.spin.max * CONFIG.spin.direction });
+  const ball = new Ball({ ...WORLD });
+  // flying almost flat to the left, with spin a bounce will wipe out
+  Object.assign(ball, { x: 2, y: 200, dx: -10, dy: -0.5, spin: CONFIG.spin.minSpin * 1.1 });
+  ball.update();
+  assert.equal(ball.spin, 0);
+  assert.ok(ball.dx > 0, 'bounced off the wall');
+  assert.ok(Math.abs(ball.dy) >= Math.hypot(ball.dx, ball.dy) * CONFIG.spin.minVerticalRatio - 1e-9, 'and steep enough');
 
-  for (let i = 0; i < 200; i++) {
-    ball.update();
-    assert.ok(Math.abs(ball.dy) >= Math.hypot(ball.dx, ball.dy) * CONFIG.spin.minVerticalRatio - 1e-9);
-  }
+  // while it still spins, it may fly flat, since the spin keeps turning it
+  Object.assign(ball, { x: 300, y: 200, dx: 10, dy: -0.1, spin: CONFIG.spin.max });
+  ball.update();
+  assert.ok(Math.abs(ball.dy) < Math.hypot(ball.dx, ball.dy) * CONFIG.spin.minVerticalRatio);
 });
 
-test('wall, ceiling and brick bounces reverse the spin and weaken it', () => {
+test('a bounce weakens the spin but keeps its direction', () => {
   const { CONFIG, Ball, Brick, Collision } = load();
-  const { bounceFactor, decay } = CONFIG.spin;
+  const { bounceFactor, max } = CONFIG.spin;
   const ball = new Ball({ ...WORLD });
 
-  Object.assign(ball, { x: 1, y: 200, dx: -5, dy: -3, spin: 0.04 });
+  Object.assign(ball, { x: 1, y: 200, dx: -5, dy: -3, spin: -max });
   ball.update();
   assert.ok(ball.dx > 0, 'bounced off the left wall');
-  assert.ok(near(ball.spin, -0.04 * decay * bounceFactor), 'reversed and weakened');
+  assert.ok(near(ball.spin, -max * bounceFactor), 'weakened, still counter-clockwise');
 
-  Object.assign(ball, { x: WORLD.width - 1, y: 200, dx: 5, dy: -3, spin: 0.04 });
+  Object.assign(ball, { x: WORLD.width - 1, y: 200, dx: 5, dy: -3, spin: max });
   ball.update();
-  assert.ok(ball.spin < 0, 'right wall too');
+  assert.ok(near(ball.spin, max * bounceFactor), 'right wall too');
 
-  Object.assign(ball, { x: 300, y: 1, dx: 1, dy: -5, spin: 0.04 });
+  Object.assign(ball, { x: 300, y: 1, dx: 1, dy: -5, spin: max });
   ball.update();
-  assert.ok(ball.spin < 0, 'and the ceiling');
+  assert.ok(near(ball.spin, max * bounceFactor), 'and the ceiling');
 
   const brick = new Brick(100, 100, 60, 20, 'red', 3);
-  Object.assign(ball, { x: 130, y: 125, dx: 0, dy: -5, spin: 0.04 });
+  Object.assign(ball, { x: 130, y: 125, dx: 0, dy: -5, spin: max });
   Collision.ballBricks(ball, [[brick]]);
-  assert.ok(near(ball.spin, -0.04 * bounceFactor), 'a brick bounce as well');
+  assert.ok(near(ball.spin, max * bounceFactor), 'a brick bounce as well');
 
-  Object.assign(ball, { x: 300, y: 395, dx: 1, dy: 5, spin: 0.04 });
+  Object.assign(ball, { x: 300, y: 395, dx: 1, dy: 5, spin: max });
   Collision.ballBarrier(ball, 398);
-  assert.ok(near(ball.spin, -0.04 * bounceFactor), 'and the barrier');
+  assert.ok(near(ball.spin, max * bounceFactor), 'and the barrier');
+});
+
+test('a spinning ball is pushed along the surface it bounces off, the way its surface turns', () => {
+  const { CONFIG, Ball } = load();
+  const { max, bounceKick } = CONFIG.spin;
+  // the ball has already been reflected and is moving away from the surface
+  const bounce = (dx, dy, spin, nx, ny) => {
+    const ball = new Ball({ ...WORLD });
+    Object.assign(ball, { dx, dy, spin });
+    ball.bounceSpin(nx, ny);
+    assert.ok(near(Math.hypot(ball.dx, ball.dy), Math.hypot(dx, dy)), 'speed is unchanged');
+    return ball;
+  };
+
+  // A counter-clockwise ball's left side moves down, so the left wall pushes it up.
+  let ball = bounce(5, -5, -max, 1, 0);
+  assert.ok(ball.dx > 0 && -ball.dy / ball.dx > 1, 'leaves the left wall steeper, going up');
+  const speed = Math.hypot(5, 5);
+  const up = 5 + bounceKick * speed;
+  assert.ok(near(-ball.dy / ball.dx, up / 5), 'pushed by bounceKick x speed at full spin');
+
+  ball = bounce(5, -5, max, 1, 0);
+  assert.ok(-ball.dy / ball.dx < 1, 'a clockwise ball is pushed down instead');
+
+  ball = bounce(-5, -5, -max, -1, 0);
+  assert.ok(-ball.dy / -ball.dx < 1, 'the right wall pushes a counter-clockwise ball down');
+
+  ball = bounce(0, 5, -max, 0, 1);
+  assert.ok(ball.dx > 0, 'the ceiling pushes a counter-clockwise ball right');
+
+  ball = bounce(0, -5, -max, 0, -1);
+  assert.ok(ball.dx < 0, 'a floor, like the barrier, pushes it left');
+
+  ball = bounce(5, -5, -max / 2, 1, 0);
+  assert.ok(-ball.dy / ball.dx < up / 5, 'less spin, smaller push');
+});
+
+test('a ball spinning into the side wall climbs it instead of curling back down', () => {
+  const { CONFIG, Ball, Collision } = load();
+  const field = { width: 800, height: 960 };
+  const paddle = { x: 150, y: 938, width: 100, height: 12, velocity: 14 };
+  const ball = new Ball(field);
+  Object.assign(ball, { x: 200, y: paddle.y - ball.radius + 1, dx: 0, dy: 10 });
+  Collision.ballPaddle(ball, paddle);
+  const bricksEnd = field.height - paddle.height - CONFIG.paddle.bottomMargin - CONFIG.bricks.minPaddleGap;
+
+  let bounced = false;
+  for (let i = 0; i < 300 && ball.y > bricksEnd; i++) {
+    ball.update();
+    if (ball.dx > 0) bounced = true;
+    assert.ok(ball.dy < 0, 'never turns down');
+  }
+  assert.ok(bounced, 'it hit the left wall');
+  assert.ok(ball.y <= bricksEnd, 'and still reached the bricks');
 });
 
 test('a ball without spin bounces off walls exactly as before', () => {
@@ -264,6 +353,70 @@ test('the ball shows a marker line that turns with the spin', () => {
   ball.spin = CONFIG.spin.max;
   ball.update();
   assert.ok(ball.angle > still, 'positive spin turns it clockwise');
+});
+
+test('the marker turns about 11 times a second at full spin, whatever the ball speed', () => {
+  const { CONFIG, Ball } = load();
+  const turnsPerSecond = (spin, speedScale) => {
+    const ball = new Ball({ width: 100000, height: 100000 });
+    Object.assign(ball, { x: 50000, y: 50000, dx: 0, dy: -10, spin, speedScale });
+    const start = ball.angle;
+    for (let i = 0; i < 60; i++) ball.update();
+    return (ball.angle - start) / (2 * Math.PI);
+  };
+  const { max, visualTurn } = CONFIG.spin;
+  assert.ok(near(turnsPerSecond(max, 1), visualTurn * 60 / (2 * Math.PI)), 'full spin');
+  assert.ok(turnsPerSecond(max, 1) > 10);
+  assert.ok(near(turnsPerSecond(max, 1.5), turnsPerSecond(max, 1)), 'a faster ball turns it just as fast');
+  assert.ok(near(turnsPerSecond(max / 4, 1), turnsPerSecond(max, 1) / 4), 'a quarter of the spin turns it a quarter as fast');
+  assert.ok(turnsPerSecond(-max, 1) < 0, 'counter-clockwise spin turns it the other way');
+});
+
+test('a paddle hit shows how much spin it gave above the paddle', () => {
+  const exports = load();
+  const game = createGame(exports);
+  game.input.launchRequested = true;
+  game.update(0);
+  const { paddle, ball } = game;
+  paddle.velocity = 20;
+  Object.assign(ball, { x: paddle.x + paddle.width / 2, y: paddle.y - ball.radius - 1, dx: 0, dy: 3, spin: 0 });
+  game.moveBall(ball);
+
+  assert.equal(game.spinHit.paddleSpeed, 20);
+  assert.equal(game.spinHit.strength, ball.spinStrength());
+  const texts = [];
+  game.ctx = { ...createDrawingContext(), fillText(text) { texts.push(text); } };
+  game.drawSpinReadout();
+  assert.ok(texts.includes(`SPIN ${Math.round(ball.spinStrength() * 100)}%`));
+  assert.ok(texts.includes('paddle speed 20.0'));
+
+  texts.length = 0;
+  game.now += exports.CONFIG.spin.readoutMs;
+  game.drawSpinReadout();
+  assert.equal(texts.length, 0, 'and fades out');
+});
+
+test('a spinning marker is drawn with a wedge over the angle it swept in the last tick', () => {
+  const { CONFIG, Ball } = load();
+  const ball = new Ball({ width: 100000, height: 100000 });
+  Object.assign(ball, { x: 500, y: 500, dx: 0, dy: -5 });
+  const wedges = spin => {
+    const found = [];
+    ball.spin = spin;
+    ball.drawMarker({ ...createDrawingContext(), arc(x, y, r, start, end, anticlockwise) {
+      if (r === ball.radius) found.push({ start, end, anticlockwise });
+    } });
+    return found;
+  };
+
+  assert.equal(wedges(0).length, 0, 'no spin, no wedge');
+  const { max, visualTurn } = CONFIG.spin;
+  const [clockwise] = wedges(max);
+  assert.ok(near(clockwise.end - clockwise.start, visualTurn), 'full spin sweeps a full tick of turn');
+  assert.equal(clockwise.anticlockwise, false);
+  const [counter] = wedges(-max / 2);
+  assert.ok(near(counter.start - counter.end, visualTurn / 2), 'half the spin, half the wedge');
+  assert.equal(counter.anticlockwise, true, 'drawn the way it turns');
 });
 
 test('more spin makes a bigger aura and a trail', () => {

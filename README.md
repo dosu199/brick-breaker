@@ -97,38 +97,66 @@ Relics are configured in `CONFIG.relics.pool`; `src/relics.ts` tracks what the
 run owns and rolls the offers.
 
 ## Spin
-Swipe the paddle as the ball hits it to curve the ball. Spin is how much the
-ball spins: moving right spins it clockwise, and the ball goes the opposite
-way to the swipe. A right swipe sends it off to the left and curves it left; a
-left swipe sends it right.
+Swipe the paddle as the ball hits it to spin the ball, and the spin curves its
+path. A paddle moving right spins the ball counter-clockwise, and a ball
+spinning counter-clockwise curves to the left, like a real ball. A paddle
+moving left does the mirror: clockwise spin, curving right.
 
-- **Paddle hit:** where the ball lands on the paddle sets the launch angle, as
-  in classic Breakout. A swipe sends the ball the opposite way: swiping
-  right spins it clockwise, tilts the launch to the left by up to
-  `launchKick` (25°) and curves it left; swiping left does the mirror. The
-  launch never goes past the 60° edge angle. Set `direction` to 1 to make
-  the ball go with the swipe instead. The paddle speed is
-  averaged over the last `paddleWindow` ticks (100 ms), so the same swipe
-  gives the same spin every time. The spin is `max × tanh(speed / fullSpeed)`:
-  it rises smoothly with the swipe and levels off at `max` (0.9° per tick)
-  with no hard cut-off. It replaces any old spin, so a still paddle resets it
-  and a swipe the other way overrides it.
-- **In flight:** every tick the ball's direction turns by the spin at constant
-  speed, and the spin fades slowly by `decay` (2% per tick), so the ball flies
-  a smooth arc instead of hooking off the paddle. On the way up to the bricks a
-  slow swipe bends it about 8°, a medium one 20–30° and a hard one about 37°.
-- **Bounces:** a wall, ceiling, brick or barrier bounce reverses the spin and
-  weakens it (`spin = -spin × bounceFactor`, 0.7). The bounce mirrors the
-  curve, so the ball doesn't bend straight back into what it just hit.
-- **Never flat:** spin can't turn the ball into an endless sideways bounce. As
-  the ball nears 68° from vertical (`minVerticalRatio`), a curve that would
-  flatten it eases off smoothly (`easeBand`), so the path rounds off instead
-  of kinking. A curve back toward vertical is never slowed.
+- **Paddle hit:** the paddle speed is averaged over the last `paddleWindow`
+  ticks (50 ms). That is short enough to measure how fast the paddle moves
+  at the moment it meets the ball, so the same swipe gives the same spin every
+  time. The spin is `max × tanh((speed / fullSpeed)²)`: it grows with the square of the
+  swipe speed, so slow and medium swipes bend the ball and only a really fast
+  one loops it. It levels off at `max` with no hard cut-off. A paddle hit
+  replaces any old spin, so a still paddle clears it and a swipe the other way
+  overrides it.
+- **Launch angle:** with a slow paddle, where the ball lands on the paddle
+  sets the launch angle, as in classic Breakout, up to 60° at the edges. When
+  the paddle moves faster than `spinLaunchSpeed` (6 units per tick), the
+  landing spot is ignored: the ball leaves straight up and only the spin
+  steers it.
+- **In flight:** spin is how sharply the ball curves. Its direction turns by
+  the spin for every unit it travels, so the same spin flies the same curve
+  at any ball speed. The spin never fades in flight. At full spin the ball
+  flies a circle with a radius of 150 units (`max` is 1/150).
+- **How much it curves:** for a ball hit from the middle of the paddle
+  (paddle speed in units per tick, the field is 800 wide):
+
+  | Paddle speed | What the ball does                                              |
+  |--------------|-----------------------------------------------------------------|
+  | up to 6      | the landing spot sets the angle, and the ball bends a little    |
+  | 6 to 14      | leaves straight up and curves on its way up to the bricks       |
+  | about 18     | curves back down before reaching the bricks                     |
+  | 22 and up    | loops back down to the paddle without touching a wall           |
+
+  For example, a paddle speed of 10 gives about 30% spin, 14 about 55% and 24
+  about 94% (`fullSpeed` is 18).
+
+- **Bounces:** a bounce off a wall, the ceiling, a brick or the barrier
+  works like a real spinning ball hitting something. The spinning surface
+  rubs on what it hits, and the friction pushes the ball along it. A
+  counter-clockwise ball's left side moves down, so the left wall pushes it
+  up: it leaves the wall steeper and, still curving left, climbs the wall
+  toward the bricks. A clockwise ball is pushed down by the left wall. At full
+  spin the push is `bounceKick` (0.6) times the ball's speed, so a 45° hit
+  leaves at about 28°. The ball keeps its speed. The bounce keeps 70% of the
+  spin (`bounceFactor`) and the same direction of spin. Spin weaker than
+  `minSpin` is dropped.
+- **Never stuck sideways:** a spinning ball may fly in any direction, even
+  flat, because the spin keeps turning it. When a bounce takes the last of the
+  spin, the ball is turned to at most 68° from vertical (`minVerticalRatio`),
+  so a ball without spin can't bounce sideways between the walls forever.
 - **Smooth drawing:** the game runs at 60 ticks a second, but balls are drawn
   between their last two positions, so they glide on faster screens too.
-- **Visuals:** a white line from the center to the edge of the ball turns with
-  the spin (`visualTurn`), so you can see it. A spinning ball gets a pink aura
-  with two swirling arcs and a trail, and both grow with the spin.
+- **Visuals:** a dark line from the center to the edge of the ball turns with
+  the spin, so you can see it. It turns in direct proportion to the spin:
+  about 11 times a second at full spin (`visualTurn`), 5 or 6 times at half
+  spin. A faded wedge behind the line covers the angle it swept in the last
+  tick, like a motion blur, so fast spin looks smooth instead of jumpy. A spinning ball gets a pink aura with two swirling arcs and a trail,
+  and both grow with the spin.
+- **Spin readout:** after each paddle hit, the spin it gave (as a percentage
+  of `max`) and the paddle speed show above the paddle for `readoutMs`
+  (1.2 s). Use it to see how fast your swipes are.
 
 Balls split off by Splitter keep the spin. All numbers are in `CONFIG.spin`.
 

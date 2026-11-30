@@ -39,41 +39,61 @@ const CONFIG = {
     fireballSpriteScale: 3,
   },
 
-  // Spin is how fast the ball turns, in radians per tick; positive is
-  // clockwise on screen. A paddle hit sets it from the paddle's speed: moving
-  // right spins the ball clockwise. The ball travels against the swipe
-  // (`direction` -1): a right swipe sends it off to the left and curves it
-  // left, a left swipe the other way. Where the ball lands sets the launch
-  // angle, and the swipe tilts it by up to `launchKick`. Every tick the direction turns by the spin at constant speed,
-  // and the spin fades slowly by `decay`, so the ball flies a smooth arc
-  // rather than hooking off the paddle. Full spin bends it about 35 degrees on
-  // the way up to the bricks (about 45 degrees if it never hits anything).
-  // Wall and brick bounces reverse the spin and weaken it by `bounceFactor`,
-  // so the bounce mirrors the curve instead of bending back into the wall.
+  // Spin is how sharply the ball curves: how many radians its direction
+  // turns for each unit it travels. Positive spin is clockwise on screen, and
+  // the ball's path turns the same way it spins. Because the turn is per unit
+  // travelled, a given spin flies the same curve at any ball speed.
+  // A paddle hit sets the spin from the paddle's speed. A paddle moving right
+  // spins the ball counter-clockwise, so a ball going up curves to the left.
+  // Spin never fades in flight. A bounce off a wall, the ceiling, a brick or
+  // the barrier works like a real spinning ball hitting something. The
+  // spinning surface rubs on what it hits, and the friction pushes the ball
+  // along it. A ball spinning counter-clockwise is pushed up by the left wall
+  // and climbs it. The bounce weakens the spin by `bounceFactor`, but the
+  // ball keeps spinning the same way.
   spin: {
-    // which way the swipe sends the ball: -1 against the swipe (right swipe,
-    // ball goes left), 1 with it (right swipe, ball goes right)
-    direction: -1,
-    max: 0.9 * Math.PI / 180, // at most 0.9 degrees per tick either way
+    // At full spin the ball flies a circle with a radius of 150 units. That is
+    // tight enough for a hard swipe to loop the ball back down to the paddle
+    // without touching a wall.
+    max: 1 / 150,
     // Paddle speed (units per tick) that gives about 76% of `max`. The spin
-    // rises smoothly with the speed and levels off toward `max` (tanh), so
-    // there's no hard cut-off.
-    fullSpeed: 14,
-    decay: 0.98,
-    bounceFactor: 0.7, // a wall or brick bounce: spin = -spin x this
-    minSpin: 0.0005, // weaker spin is dropped
-    paddleWindow: 6, // paddle speed is averaged over this many ticks (100 ms)
-    minVerticalRatio: 0.38, // a curving ball always keeps this much of its speed vertical (68 degrees at most)
-    // The curve eases off as the ball nears that limit, starting this far
-    // above it, so it rounds off instead of snapping flat.
-    easeBand: 0.25,
-    // A swipe also tilts the launch by up to this much (on the same smooth
-    // scale as the spin), the way `direction` says, so the ball leaves
-    // already heading where it will curve. The launch never goes past
-    // `ball.maxBounceAngle`.
-    launchKick: 25 * Math.PI / 180,
-    visualTurn: 12, // how fast the marker line on the ball turns, per unit of spin
-    markerColor: '#ffffff',
+    // grows with the square of the paddle speed, so slow and medium swipes
+    // only bend the ball and a really fast one loops it. It levels off toward
+    // `max` (tanh), so there's no hard cut-off. For example, a paddle speed
+    // of 10 gives about 30% of `max`, 14 about 55%, and 24 about 94%.
+    fullSpeed: 18,
+    // A paddle moving faster than this (units per tick) ignores where the
+    // ball lands on it. The ball leaves straight up and only the spin curves
+    // it. A slower paddle sends the ball off at the usual landing-spot angle.
+    spinLaunchSpeed: 6,
+    bounceFactor: 0.7, // a bounce keeps this much of the spin
+    // How hard a bounce pushes a spinning ball along the surface it hits. At
+    // full spin the push is this much of the ball's speed. A ball that hits a
+    // wall at 45 degrees with full spin leaves it at about 28 degrees from
+    // vertical instead of 45.
+    bounceKick: 0.6,
+    // Weaker spin is dropped. This much spin turns the ball only about 6
+    // degrees on its way up to the bricks.
+    minSpin: 0.0002,
+    // Paddle speed is averaged over this many ticks (50 ms). A short window
+    // measures how fast the paddle moves at the moment it meets the ball. A
+    // longer one lags behind: with 9 ticks, a swipe that met the ball at its
+    // fastest gave less spin than one that had already stopped.
+    paddleWindow: 3,
+    // A spinning ball may turn any way, even sideways, because the spin keeps
+    // turning it. A ball without spin would fly straight, so it could bounce
+    // sideways between the walls forever. When a bounce takes the last of the
+    // spin, the ball is turned so that at least this much of its speed is
+    // vertical, which is at most 68 degrees from straight up or down.
+    minVerticalRatio: 0.38,
+    // How fast the marker line on the ball turns at full spin, in radians per
+    // tick. 1.2 is about 11 turns a second. The marker turns in direct
+    // proportion to the spin, so half the spin turns it half as fast. A line
+    // turning this fast would jump in big steps at 60 frames a second, so it
+    // is drawn with a faded wedge over the angle it swept in the last tick.
+    visualTurn: 1.2,
+    readoutMs: 1200, // how long the spin readout stays above the paddle after a hit
+    markerColor: '#0f172a', // dark, because the ball is white in the middle
     auraColor: '#e879f9',
     trailLength: 10,
     trailColor: '#e879f9',
