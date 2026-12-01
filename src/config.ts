@@ -75,11 +75,11 @@ const CONFIG = {
     // Weaker spin is dropped. This much spin turns the ball only about 6
     // degrees on its way up to the bricks.
     minSpin: 0.0002,
-    // Paddle speed is averaged over this many ticks (50 ms). A short window
+    // Paddle speed is averaged over this many ticks (about 83 ms). A short window
     // measures how fast the paddle moves at the moment it meets the ball. A
     // longer one lags behind: with 9 ticks, a swipe that met the ball at its
     // fastest gave less spin than one that had already stopped.
-    paddleWindow: 3,
+    paddleWindow: 5,
     // A spinning ball may turn any way, even sideways, because the spin keeps
     // turning it. A ball without spin would fly straight, so it could bounce
     // sideways between the walls forever. When a bounce takes the last of the

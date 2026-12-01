@@ -140,7 +140,9 @@ test('the same spin flies the same curve at any ball speed', () => {
 });
 
 test('spin comes from how fast the paddle moves when it meets the ball, not from an earlier swipe', () => {
-  const { Paddle } = load();
+  const { Paddle, CONFIG } = load();
+  const window = CONFIG.spin.paddleWindow;
+  const ticks = (count, move) => Array(count).fill(move);
   const speedAfter = moves => {
     const paddle = new Paddle({ width: 4000, height: 400 });
     const input = { mouseX: 1000 };
@@ -152,8 +154,8 @@ test('spin comes from how fast the paddle moves when it meets the ball, not from
     return paddle.velocity;
   };
 
-  const stillThenFast = speedAfter([0, 0, 0, 0, 0, 0, 30, 30, 30]);
-  const fastThenStopped = speedAfter([30, 30, 30, 30, 30, 30, 0, 0, 0]);
+  const stillThenFast = speedAfter([...ticks(2 * window, 0), ...ticks(window, 30)]);
+  const fastThenStopped = speedAfter([...ticks(2 * window, 30), ...ticks(window, 0)]);
   assert.equal(stillThenFast, 30, 'a swipe that has just started counts in full');
   assert.equal(fastThenStopped, 0, 'a swipe that has already stopped gives nothing');
 });
