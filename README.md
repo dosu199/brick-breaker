@@ -103,11 +103,11 @@ spinning counter-clockwise curves to the left, like a real ball. A paddle
 moving left does the mirror: clockwise spin, curving right.
 
 - **Paddle hit:** the paddle speed is averaged over the last `paddleWindow`
-  ticks (50 ms). That is short enough to measure how fast the paddle moves
+  ticks (about 83 ms). That is short enough to measure how fast the paddle moves
   at the moment it meets the ball, so the same swipe gives the same spin every
-  time. The spin is `max × tanh((speed / fullSpeed)²)`: it grows with the square of the
-  swipe speed, so slow and medium swipes bend the ball and only a really fast
-  one loops it. It levels off at `max` with no hard cut-off. A paddle hit
+  time. The spin is `max × tanh(speed / fullSpeed)`: it rises with the swipe
+  speed, so even a gentle swipe gives some spin, and it levels off at `max`
+  with no hard cut-off. A paddle hit
   replaces any old spin, so a still paddle clears it and a swipe the other way
   overrides it.
 - **Launch angle:** with a slow paddle, where the ball lands on the paddle
@@ -118,19 +118,12 @@ moving left does the mirror: clockwise spin, curving right.
 - **In flight:** spin is how sharply the ball curves. Its direction turns by
   the spin for every unit it travels, so the same spin flies the same curve
   at any ball speed. The spin never fades in flight. At full spin the ball
-  flies a circle with a radius of 150 units (`max` is 1/150).
-- **How much it curves:** for a ball hit from the middle of the paddle
-  (paddle speed in units per tick, the field is 800 wide):
-
-  | Paddle speed | What the ball does                                              |
-  |--------------|-----------------------------------------------------------------|
-  | up to 6      | the landing spot sets the angle, and the ball bends a little    |
-  | 6 to 14      | leaves straight up and curves on its way up to the bricks       |
-  | about 18     | curves back down before reaching the bricks                     |
-  | 22 and up    | loops back down to the paddle without touching a wall           |
-
-  For example, a paddle speed of 10 gives about 30% spin, 14 about 55% and 24
-  about 94% (`fullSpeed` is 18).
+  flies a circle with a radius of 250 units (`max` is 1/250). That bends it
+  hard, but even full spin curves it into a wall before it could loop back
+  down to the paddle.
+- **How much spin:** paddle speed is in units per tick, and `fullSpeed` is 10.
+  A speed of 4 gives about 38% spin, 6 about 54%, 10 about 76% and 16 about
+  92%.
 
 - **Bounces:** a bounce off a wall, the ceiling, a brick or the barrier
   works like a real spinning ball hitting something. The spinning surface

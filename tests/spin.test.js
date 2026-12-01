@@ -70,14 +70,15 @@ test('a paddle hit spins the ball from the paddle speed, smoothly capped, replac
     return ball.spin;
   };
 
-  assert.ok(near(hitWith(10), -max * Math.tanh((10 / fullSpeed) ** 2)), 'grows with the square of the paddle speed');
+  assert.ok(near(hitWith(10), -max * Math.tanh(10 / fullSpeed)), 'rises smoothly with the paddle speed');
+  assert.ok(hitWith(4) < -0.3 * max, 'even a gentle swipe gives a good share of the spin');
   assert.ok(hitWith(20) < hitWith(10) && hitWith(10) < hitWith(5), 'faster swipes spin more');
   assert.ok(hitWith(10) < 0, 'moving right spins it counter-clockwise');
   assert.ok(hitWith(-10) > 0, 'moving left spins it clockwise');
   assert.ok(near(hitWith(1000), -max), 'levels off at the maximum');
   assert.ok(near(hitWith(-1000), max));
   assert.equal(hitWith(0, max), 0, 'a still paddle clears old spin');
-  assert.ok(near(hitWith(-10, -max), max * Math.tanh((10 / fullSpeed) ** 2)), 'a swipe the other way overrides it');
+  assert.ok(near(hitWith(-10, -max), max * Math.tanh(10 / fullSpeed)), 'a swipe the other way overrides it');
 });
 
 test('a slow paddle bounces the ball by where it lands, a fast one sends it straight up', () => {
@@ -176,26 +177,19 @@ test('the paddle speed is averaged, so uneven mouse updates give a steady value'
   for (const v of seen) assert.ok(Math.abs(v - 10) <= 20 / (2 * paddleWindow) + 1e-9, `steady near 10, got ${v}`);
 });
 
-test('a really fast swipe loops the ball back down to the paddle without touching anything', () => {
-  const { CONFIG, Ball, Collision } = load();
+test('even full spin bends the ball into a wall instead of looping it back to the paddle', () => {
+  const { Ball, Collision } = load();
   const field = { width: 800, height: 960 };
-  const paddle = { x: 350, y: 938, width: 100, height: 12, velocity: 30 };
+  const paddle = { x: 350, y: 938, width: 100, height: 12, velocity: 1000 };
   const ball = new Ball(field);
   Object.assign(ball, { x: 400, y: paddle.y - ball.radius + 1, dx: 0, dy: 10 });
   Collision.ballPaddle(ball, paddle);
   const spin = ball.spin;
   assert.ok(spin < 0, 'a right swipe spins it counter-clockwise');
 
-  let highest = ball.y;
-  for (let i = 0; i < 300 && !(ball.dy > 0 && ball.y >= paddle.y); i++) {
-    ball.update();
-    highest = Math.min(highest, ball.y);
-  }
-  assert.equal(ball.spin, spin, 'no bounce on the way');
-  assert.ok(ball.dy > 0 && ball.y >= paddle.y, 'back down at the paddle');
-  assert.ok(ball.x > ball.radius && ball.x < 400, 'to the left of where it left');
-  const bricksEnd = field.height - paddle.height - CONFIG.paddle.bottomMargin - CONFIG.bricks.minPaddleGap;
-  assert.ok(highest > bricksEnd, 'without reaching the bricks');
+  for (let i = 0; i < 300 && ball.spin === spin && !(ball.dy > 0 && ball.y >= paddle.y); i++) ball.update();
+  assert.notEqual(ball.spin, spin, 'it hits a wall before it could come back down');
+  assert.ok(ball.y < paddle.y);
 });
 
 test('a slow swipe still gets the ball up to the bricks', () => {
