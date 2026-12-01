@@ -445,3 +445,44 @@ test('a ball waiting on the paddle has no spin', () => {
   assert.equal(game.ball.spin, 0);
   assert.equal(game.ball.trail.length, 0);
 });
+
+// One ball flying up into the bottom row of bricks, spinning at `strength`
+// (a share of the max). Returns how many bricks that one tick broke.
+function blastSetup(strength) {
+  const exports = load();
+  const { CONFIG } = exports;
+  const game = createGame(exports);
+  game.input.launchRequested = true;
+  game.update(0);
+  const bricks = game.bricks.grid.flat().filter(Boolean);
+  const bottom = Math.max(...bricks.map(b => b.y));
+  const row = bricks.filter(b => b.y === bottom);
+  const target = row[Math.floor(row.length / 2)];
+  const ball = game.ball;
+  Object.assign(ball, {
+    x: target.x + target.width / 2,
+    y: target.y + target.height + ball.radius - 1,
+    dx: 0, dy: -4, spin: -CONFIG.spin.max * strength,
+  });
+  const total = game.bricks.remaining();
+  game.moveBall(ball);
+  return { target, broken: total - game.bricks.remaining() };
+}
+
+test('a spinning ball that hits a brick explodes and breaks the bricks around it', () => {
+  const { target, broken } = blastSetup(1);
+  assert.equal(target.alive, false, 'the brick it hit breaks');
+  assert.ok(broken > 1, 'and the blast takes others with it');
+});
+
+test('more spin makes a bigger blast', () => {
+  const weak = blastSetup(0.3).broken;
+  const strong = blastSetup(1).broken;
+  assert.ok(strong > weak, `full spin broke ${strong} bricks, 30% spin ${weak}`);
+});
+
+test('weak spin or no spin does not explode', () => {
+  const { CONFIG } = load();
+  assert.equal(blastSetup(0).broken, 1);
+  assert.equal(blastSetup(CONFIG.spin.blast.minStrength * 0.9).broken, 1);
+});

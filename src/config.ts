@@ -92,6 +92,16 @@ const CONFIG = {
     // is drawn with a faded wedge over the angle it swept in the last tick.
     visualTurn: 1.2,
     readoutMs: 1200, // how long the spin readout stays above the paddle after a hit
+    // A spinning ball that hits a brick explodes and hits every other brick
+    // within `maxRadius × spin strength` of it for `damage`, so more spin
+    // means a bigger blast. Spin weaker than `minStrength` (a share of `max`)
+    // doesn't explode.
+    blast: {
+      minStrength: 0.2,
+      maxRadius: 120,
+      damage: 1,
+      color: '#e879f9',
+    },
     markerColor: '#0f172a', // dark, because the ball is white in the middle
     auraColor: '#e879f9',
     trailLength: 10,

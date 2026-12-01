@@ -124,6 +124,13 @@ moving left does the mirror: clockwise spin, curving right.
 - **How much spin:** paddle speed is in units per tick, and `fullSpeed` is 10.
   A speed of 4 gives about 38% spin, 6 about 54%, 10 about 76% and 16 about
   92%.
+- **Spin blast:** a spinning ball that hits a brick explodes. Every other
+  brick within `maxRadius × spin strength` of the ball (up to 120 units at
+  full spin) takes `damage` (1). More spin means a bigger blast: hitting the
+  middle of the bottom row breaks about 4 bricks at 30% spin and about 20 at
+  full spin. Spin under `minStrength` (20%) doesn't explode. Blast hits count
+  toward the combo and can set off Volatile. The numbers are in
+  `CONFIG.spin.blast`.
 
 - **Bounces:** a bounce off a wall, the ceiling, a brick or the barrier
   works like a real spinning ball hitting something. The spinning surface
