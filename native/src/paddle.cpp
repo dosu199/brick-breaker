@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "draw.h"
+#include "sprites.h"
 
 Paddle::Paddle() { history.push_back(x); }
 
@@ -34,5 +35,21 @@ void Paddle::update(PointerInput& input) {
 
 void Paddle::draw() const {
   const Color glow = reversed ? config::paddle::reversedGlowColor : config::paddle::glowColor;
-  draw::glowRect({x, y(), width, height}, height / 2, config::paddle::color, glow, config::paddle::glowBlur);
+  const Rectangle r = {x, y(), width, height};
+  const Texture2D* sprite = sprites::get(sprites::Id::Paddle);
+  if (!sprite) {
+    draw::glowRect(r, height / 2, config::paddle::color, glow, config::paddle::glowBlur);
+    return;
+  }
+  // The glow alone, then the sprite in three slices: the engine pods at
+  // each end keep their shape and the hull between them stretches.
+  draw::glowRect(r, height / 2, BLANK, glow, config::paddle::glowBlur);
+  const float srcW = static_cast<float>(sprite->width);
+  const float srcH = static_cast<float>(sprite->height);
+  const float srcCap = srcH;
+  const float cap = height;
+  const float middle = width - 2 * cap;
+  sprites::drawPart(*sprite, {0, 0, srcCap, srcH}, {x, r.y, cap, height});
+  sprites::drawPart(*sprite, {srcCap, 0, srcW - 2 * srcCap, srcH}, {x + cap, r.y, middle, height});
+  sprites::drawPart(*sprite, {srcW - srcCap, 0, srcCap, srcH}, {x + cap + middle, r.y, cap, height});
 }

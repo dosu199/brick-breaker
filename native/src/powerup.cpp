@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "draw.h"
+#include "sprites.h"
 
 PowerUpKind PowerUp::pickType(float roll) {
   float total = 0;
@@ -99,6 +100,10 @@ void PowerUp::draw() const {
   // glow
   for (int i = 6; i >= 1; --i) {
     DrawPoly(c, 6, (hexRadius + config::powerUps::glowBlur * i / 6 / s) * s, 30, Fade(color, 0.06f));
+  }
+  if (const Texture2D* sprite = sprites::powerUp(kind)) {
+    sprites::draw(*sprite, {x - radius, y - radius, radius * 2, radius * 2});
+    return;
   }
   DrawPoly(c, 6, hexRadius * s, 30, {0x07, 0x0b, 0x1a, 230});
   DrawPolyLinesEx(c, 6, hexRadius * s, 30, 3.5f * s, color);

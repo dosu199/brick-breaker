@@ -41,9 +41,11 @@ Paddle, ball, brick grid and layout for all five level maps, armored bricks
 with cracks, collision, score, lives, moving on to the next level, and spin
 (curving flight, bounce push, marker, aura, trail, readout and spin blast),
 all nine power-ups (expand, shrink, slow, fast, magnet, reverse, fireball,
-barrier, extra life) with their badges drawn from the `../img/pu-*.svg` paths,
+barrier, extra life),
 all thirteen relics with the pick screen between levels, the combo
-multiplier, sparks and the starfield. The best score is kept in
+multiplier, sparks and the starfield. Everything is drawn with the sprites from
+`../img`, rendered to PNG in `assets/` by `tools/svg-to-png.ps1` (run it
+again after changing an SVG; it needs Chrome or Edge). The best score is kept in
 `%APPDATA%\BrickBreaker\best.txt`.
 
 ## Controls

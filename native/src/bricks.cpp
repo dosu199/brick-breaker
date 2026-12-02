@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "draw.h"
+#include "sprites.h"
 
 int Brick::hit(int damage) {
   const int dealt = std::min(damage, hitsLeft);
@@ -24,6 +25,20 @@ void Brick::draw() const {
   if (!alive) return;
   const Rectangle r = {x, y, width, height};
   draw::glowRect(r, 4, color, color, config::bricks::glowBlur);
+
+  // The glass panel sprite over the row colour, then armor and cracks.
+  if (const Texture2D* panel = sprites::get(sprites::Id::Brick)) {
+    sprites::draw(*panel, r);
+    if (isArmored()) {
+      if (const Texture2D* armor = sprites::get(sprites::Id::BrickArmor)) sprites::draw(*armor, r);
+    }
+    const int stage = crackStage();
+    const sprites::Id cracks[] = {sprites::Id::BrickCrack1, sprites::Id::BrickCrack2};
+    if (stage > 0) {
+      if (const Texture2D* crack = sprites::get(cracks[stage - 1])) sprites::draw(*crack, r);
+    }
+    return;
+  }
 
   // A light band across the top, like the panel sprite.
   DrawRectangleRec({x + 3, y + 2, width - 6, std::max(1.0f, height * 0.18f)}, Fade(WHITE, 0.25f));

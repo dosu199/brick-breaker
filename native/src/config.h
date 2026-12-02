@@ -49,6 +49,7 @@ constexpr Color fireballColor = {0xfb, 0x92, 0x3c, 255};
 constexpr Color fireballGlowColor = {0xf9, 0x73, 0x16, 255};
 constexpr Color chargeColor = {0xfd, 0xe0, 0x47, 255};  // Ricochet charge rings
 constexpr float glowBlur = 14;
+constexpr float fireballSpriteScale = 3;  // the comet sprite is 3x the ball, tail included
 }  // namespace ball
 
 // Spin is how sharply the ball curves: how many radians its direction turns

@@ -5,6 +5,7 @@
 #include "game.h"
 #include "highscore.h"
 #include "raylib.h"
+#include "sprites.h"
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
@@ -162,6 +163,7 @@ int main() {
 #endif
   SetExitKey(KEY_NULL);  // Esc releases the mouse, like in the browser
   draw::loadFonts();
+  sprites::load();
 
   App state;
   state.best = highscore::load();
@@ -174,6 +176,7 @@ int main() {
   if (state.best > 0) highscore::save(state.best);
 #endif
 
+  sprites::unload();
   draw::unloadFonts();
   CloseWindow();
   return 0;

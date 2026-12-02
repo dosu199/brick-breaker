@@ -63,6 +63,8 @@ struct Ball {
   void draw(float blend) const;
 
  private:
+  bool drawSprite(Vector2 at) const;
+  void drawShape(Vector2 at) const;
   void drawFlames(Vector2 at) const;
   void drawTrail() const;
   void drawAura(Vector2 at, float angleNow) const;

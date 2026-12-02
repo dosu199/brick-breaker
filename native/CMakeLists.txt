@@ -27,12 +27,16 @@ add_library(game_core STATIC
   src/particles.cpp
   src/powerup.cpp
   src/relics.cpp
+  src/sprites.cpp
 )
 target_include_directories(game_core PUBLIC src)
 target_link_libraries(game_core PUBLIC raylib)
 
 add_executable(brick_breaker src/main.cpp src/highscore.cpp)
 target_link_libraries(brick_breaker PRIVATE game_core)
+# The sprites (rendered from ../img by tools/svg-to-png.ps1) go next to the exe.
+add_custom_command(TARGET brick_breaker POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets $<TARGET_FILE_DIR:brick_breaker>/assets)
 
 # Plays the game with no window to check the rules: ctest -C Release
 enable_testing()

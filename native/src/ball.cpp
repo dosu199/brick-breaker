@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "draw.h"
+#include "sprites.h"
 #include "paddle.h"
 
 namespace {
@@ -142,6 +143,13 @@ void Ball::draw(float blend) const {
     drawTrail();
     drawAura(at, angleNow);
   }
+  if (!drawSprite(at)) drawShape(at);
+  drawMarker(at, angleNow);
+  if (charges > 0) drawCharges(at);
+}
+
+// Without the sprites: a glowing circle, and flames behind a fireball.
+void Ball::drawShape(Vector2 at) const {
   if (fireball) {
     drawFlames(at);
     draw::glowCircle(at, radius, config::ball::fireballColor, config::ball::fireballGlowColor,
@@ -151,8 +159,6 @@ void Ball::draw(float blend) const {
     draw::glowCircle(at, radius, config::ball::color, config::ball::glowColor, config::ball::glowBlur);
     DrawCircleV(at, radius * 0.55f, Fade(WHITE, 0.85f));  // white core, like the sprite
   }
-  drawMarker(at, angleNow);
-  if (charges > 0) drawCharges(at);
 }
 
 // A tail of shrinking, fading flames behind a fireball, pointing away from
@@ -227,4 +233,18 @@ void Ball::drawCharges(Vector2 at) const {
     const float r = radius + 4 + i * 4.0f;
     DrawRing(at, r - 1, r + 1, 0, 360, 36, Fade(config::ball::chargeColor, 0.9f - i * 0.35f));
   }
+}
+
+// The orb sprite, or the comet for a fireball: 3x the ball's size and turned
+// so its tail trails behind. False when the sprite isn't loaded.
+bool Ball::drawSprite(Vector2 at) const {
+  const Texture2D* sprite = sprites::get(fireball ? sprites::Id::BallFire : sprites::Id::Ball);
+  if (!sprite) return false;
+  const Color glow = fireball ? config::ball::fireballGlowColor : config::ball::glowColor;
+  draw::glowCircle(at, radius, BLANK, glow, config::ball::glowBlur);
+  const float size = radius * 2 * (fireball ? config::ball::fireballSpriteScale : 1);
+  const float turn = fireball ? std::atan2(dy, dx) * radToDeg : 0;
+  DrawTexturePro(*sprite, {0, 0, static_cast<float>(sprite->width), static_cast<float>(sprite->height)},
+                 {at.x, at.y, size, size}, {size / 2, size / 2}, turn, WHITE);
+  return true;
 }
