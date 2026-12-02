@@ -16,13 +16,29 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(raylib)
 
-add_executable(brick_breaker
-  src/main.cpp
+# Everything but main.cpp, shared by the game and the tests.
+add_library(game_core STATIC
+  src/ball.cpp
+  src/bricks.cpp
+  src/collision.cpp
+  src/draw.cpp
+  src/game.cpp
   src/paddle.cpp
 )
-target_link_libraries(brick_breaker PRIVATE raylib)
+target_include_directories(game_core PUBLIC src)
+target_link_libraries(game_core PUBLIC raylib)
+
+add_executable(brick_breaker src/main.cpp)
+target_link_libraries(brick_breaker PRIVATE game_core)
+
+# Plays the game with no window to check the rules: ctest -C Release
+enable_testing()
+add_executable(smoke_test tests/smoke_test.cpp)
+target_link_libraries(smoke_test PRIVATE game_core)
+add_test(NAME smoke_test COMMAND smoke_test)
 
 if(MSVC)
+  target_compile_options(game_core PRIVATE /W4 /permissive-)
   target_compile_options(brick_breaker PRIVATE /W4 /permissive-)
   # No console window in release builds.
   set_target_properties(brick_breaker PROPERTIES

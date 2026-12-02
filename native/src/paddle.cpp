@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "draw.h"
+
 Paddle::Paddle() { history.push_back(x); }
 
 void Paddle::update(PointerInput& input) {
@@ -32,15 +34,5 @@ void Paddle::update(PointerInput& input) {
 
 void Paddle::draw() const {
   const Color glow = reversed ? config::paddle::reversedGlowColor : config::paddle::glowColor;
-  const Rectangle body = {x, y(), width, height};
-
-  // A soft glow: a few widening, fading copies of the paddle behind it.
-  constexpr int layers = 6;
-  for (int i = layers; i >= 1; --i) {
-    const float grow = config::paddle::glowBlur * i / layers;
-    const Rectangle r = {body.x - grow, body.y - grow, body.width + 2 * grow, body.height + 2 * grow};
-    const float roundness = 1.0f;  // fully rounded ends
-    DrawRectangleRounded(r, roundness, 12, Fade(glow, 0.06f));
-  }
-  DrawRectangleRounded(body, 1.0f, 12, config::paddle::color);
+  draw::glowRect({x, y(), width, height}, height / 2, config::paddle::color, glow, config::paddle::glowBlur);
 }

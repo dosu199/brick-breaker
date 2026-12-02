@@ -1,7 +1,8 @@
 #include <algorithm>
 
 #include "config.h"
-#include "paddle.h"
+#include "draw.h"
+#include "game.h"
 #include "raylib.h"
 
 namespace {
@@ -43,10 +44,12 @@ int main() {
     SetWindowPosition((monitorW - w) / 2, (monitorH - h) / 2);
   }
   SetExitKey(KEY_NULL);  // Esc releases the mouse, like in the browser
+  draw::loadFonts();
 
   PointerInput input;
-  Paddle paddle;
+  Game game;
   bool mouseCaptured = false;
+  bool launchRequested = false;
   double accumulator = 0;
 
   while (!WindowShouldClose()) {
@@ -63,11 +66,13 @@ int main() {
       input.mouseX = (GetMouseX() - fit.screen.x) * unitsPerPixel;
     }
 
-    // Clicking the field captures the mouse; Esc releases it.
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !mouseCaptured &&
-        CheckCollisionPointRec(GetMousePosition(), fit.screen)) {
-      DisableCursor();
-      mouseCaptured = true;
+    // Clicking the field launches the ball and captures the mouse; Esc releases it.
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && (mouseCaptured || CheckCollisionPointRec(GetMousePosition(), fit.screen))) {
+      launchRequested = true;
+      if (!mouseCaptured) {
+        DisableCursor();
+        mouseCaptured = true;
+      }
     }
     if (IsKeyPressed(KEY_ESCAPE) && mouseCaptured) {
       EnableCursor();
@@ -78,9 +83,11 @@ int main() {
     // --- update in fixed 60 Hz ticks ---------------------------------------
     accumulator += std::min(static_cast<double>(GetFrameTime()), 0.25);
     while (accumulator >= config::stepSeconds) {
-      paddle.update(input);
+      game.update(input, launchRequested);
+      launchRequested = false;
       accumulator -= config::stepSeconds;
     }
+    const float blend = static_cast<float>(accumulator / config::stepSeconds);
 
     // --- draw --------------------------------------------------------------
     BeginDrawing();
@@ -95,17 +102,16 @@ int main() {
     BeginScissorMode(static_cast<int>(fit.screen.x), static_cast<int>(fit.screen.y),
                      static_cast<int>(fit.screen.width), static_cast<int>(fit.screen.height));
     BeginMode2D(camera);
-    paddle.draw();
+    game.drawField(blend);
     EndMode2D();
     EndScissorMode();
 
     DrawRectangleLinesEx(fit.screen, 1, config::layout::fieldBorder);
-    if (!mouseCaptured) {
-      DrawText("Click the field to capture the mouse  -  F: fullscreen", 16, GetScreenHeight() - 28, 16, GRAY);
-    }
+    game.drawPanels(fit.screen, GetScreenHeight() / 1000.0f);
     EndDrawing();
   }
 
+  draw::unloadFonts();
   CloseWindow();
   return 0;
 }
