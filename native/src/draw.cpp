@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstring>
 
+#include "sprites.h"
+
 namespace draw {
 
 namespace {
@@ -65,8 +67,11 @@ void glowCircle(Vector2 center, float radius, Color fill, Color glow, float blur
 }
 
 void loadFonts() {
-  regular = loadOr("C:/Windows/Fonts/segoeui.ttf");
-  bold = loadOr("C:/Windows/Fonts/segoeuib.ttf");
+  // Segoe UI, like the browser version on Windows; elsewhere (and in the web
+  // build) the bundled Inter.
+  const bool segoe = FileExists("C:/Windows/Fonts/segoeui.ttf");
+  regular = loadOr(segoe ? "C:/Windows/Fonts/segoeui.ttf" : sprites::assetPath("fonts/Inter-Regular.ttf").c_str());
+  bold = loadOr(segoe ? "C:/Windows/Fonts/segoeuib.ttf" : sprites::assetPath("fonts/Inter-Bold.ttf").c_str());
   loaded = true;
 }
 

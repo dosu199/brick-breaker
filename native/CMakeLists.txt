@@ -7,11 +7,18 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Link the C/C++ runtime into the exe (for raylib and Box2D too), so the game
 # runs on a PC without the Visual C++ redistributable.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+if(MSVC)
+  # The source files are UTF-8 (the UI uses a few symbols like × and ·).
+  add_compile_options(/utf-8)
+endif()
 
 # raylib is downloaded and built with the project, so nothing needs installing.
 include(FetchContent)
 set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
+if(EMSCRIPTEN)
+  set(PLATFORM Web CACHE STRING "" FORCE)  # raylib for the browser (WebGL)
+endif()
 FetchContent_Declare(
   raylib
   GIT_REPOSITORY https://github.com/raysan5/raylib.git
@@ -54,6 +61,18 @@ target_link_libraries(game_core PUBLIC raylib box2d)
 
 add_executable(brick_breaker src/main.cpp src/highscore.cpp)
 target_link_libraries(brick_breaker PRIVATE game_core)
+if(EMSCRIPTEN)
+  # The web build: brick_breaker.html/.js/.wasm/.data, with the assets packed
+  # into the .data file and served from /assets.
+  set_target_properties(brick_breaker PROPERTIES SUFFIX ".html")
+  target_link_options(brick_breaker PRIVATE
+    -sUSE_GLFW=3 -sALLOW_MEMORY_GROWTH=1 -sFORCE_FILESYSTEM=1
+    --preload-file ${CMAKE_CURRENT_SOURCE_DIR}/assets@/assets
+    --shell-file ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html)
+  set_property(TARGET brick_breaker APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html)
+  return()  # no tests in the browser
+endif()
+
 # The sprites (rendered from ../img by tools/svg-to-png.ps1) go next to the exe.
 add_custom_command(TARGET brick_breaker POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets $<TARGET_FILE_DIR:brick_breaker>/assets)
@@ -77,8 +96,6 @@ target_link_libraries(unit_tests PRIVATE game_core doctest::doctest)
 add_test(NAME unit_tests COMMAND unit_tests)
 
 if(MSVC)
-  # The source files are UTF-8 (the UI uses a few symbols like × and ·).
-  add_compile_options(/utf-8)
   target_compile_options(game_core PRIVATE /W4 /permissive-)
   target_compile_options(brick_breaker PRIVATE /W4 /permissive-)
   # No console window in release builds.

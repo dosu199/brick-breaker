@@ -29,6 +29,17 @@ its assets into `distBrickBreaker-windows-x64.zip`. The runtime is linked
 statically, so it runs on any 64-bit Windows 10/11 PC without installing
 anything.
 
+## Web
+`.	oolsuild-web.ps1` compiles the same code to WebAssembly with
+[Emscripten](https://emscripten.org/) into `distweb` (about 1.5 MB in all).
+It needs the Emscripten SDK in `%LOCALAPPDATA%msdk`; the top of the script
+says how to install it. Browsers won't run it from `file://`, so serve the
+folder: `.	oolsuild-web.ps1 -Serve` builds it and serves it on
+http://localhost:8080. Upload `distweb` to any static host to share it.
+The browser has no Segoe UI, so the web build uses the bundled
+[Inter](https://github.com/rsms/inter) font (`assets/fonts`, SIL Open Font
+License).
+
 ## Test
 `tests/spin_test.cpp`, `tests/powerup_test.cpp` and `tests/relic_test.cpp`
 port the rules from `../tests/spin.test.js`, `../tests/gameplay.test.js`,

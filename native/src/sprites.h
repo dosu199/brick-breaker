@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+
 #include "config.h"
 
 // The sprites from ../img, rendered to PNG by tools/svg-to-png.ps1 and loaded
@@ -12,6 +14,9 @@ enum class Id { Ball, BallFire, Brick, BrickArmor, BrickCrack1, BrickCrack2, Pad
 
 void load();
 void unload();
+
+// The full path of a file in the assets folder.
+std::string assetPath(const char* name);
 
 // Null when the sprite isn't loaded.
 const Texture2D* get(Id id);

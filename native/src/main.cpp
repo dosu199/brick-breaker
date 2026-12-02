@@ -83,13 +83,21 @@ void frame() {
     captureMouse(true);
   }
   if (IsKeyPressed(KEY_ESCAPE)) captureMouse(false);
+  // The browser lets go of the mouse on its own when Esc is pressed.
+  if (a.mouseCaptured && !IsCursorHidden()) a.mouseCaptured = false;
   for (int key = KEY_ONE; key <= KEY_NINE; ++key) {
     if (IsKeyPressed(key)) a.choiceRequested = key - KEY_ONE;
   }
+#ifdef __EMSCRIPTEN__
+  if (IsKeyPressed(KEY_F)) ToggleFullscreen();
+#else
   if (IsKeyPressed(KEY_F)) ToggleBorderlessWindowed();
+#endif
   if (IsKeyPressed(KEY_P)) a.paused = !a.paused;
+#ifndef __EMSCRIPTEN__
   // Switching to another window pauses a game in progress.
   if (!IsWindowFocused() && game.state == GameState::Playing) a.paused = true;
+#endif
 
   // --- update in fixed 60 Hz ticks -----------------------------------------
   if (a.paused) {
@@ -163,6 +171,9 @@ int main() {
     SetWindowSize(w, h);
     SetWindowPosition((monitorW - w) / 2, (monitorH - h) / 2);
   }
+#else
+  // Fill the browser window; raylib follows it when it's resized.
+  SetWindowSize(EM_ASM_INT({ return window.innerWidth; }), EM_ASM_INT({ return window.innerHeight; }));
 #endif
   SetExitKey(KEY_NULL);  // Esc releases the mouse, like in the browser
   draw::loadFonts();

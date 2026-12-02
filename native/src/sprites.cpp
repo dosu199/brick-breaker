@@ -46,6 +46,8 @@ const Texture2D* orNull(const Texture2D& t) { return t.id != 0 ? &t : nullptr; }
 
 }  // namespace
 
+std::string assetPath(const char* name) { return folder() + name; }
+
 void load() {
   const std::string dir = folder();
   for (size_t i = 0; i < files.size(); ++i) textures[i] = loadOne(dir + files[i]);
