@@ -5,8 +5,9 @@ A native port of the browser game, written in C++17 with
 reference: values in `src/config.h` mirror `CONFIG` in `../src/config.ts`.
 
 ## Build (Windows)
-Needs CMake and the MSVC C++ build tools. raylib is downloaded by CMake on the
-first configure.
+Needs the Visual Studio 2022 Build Tools (C++ workload). Run these from
+"Developer PowerShell for VS 2022", where `cmake` is on the PATH. raylib is
+downloaded by CMake on the first configure, which takes a few minutes.
 
 ```
 cmake -S . -B build
@@ -14,6 +15,21 @@ cmake --build build --config Release
 build\Release\brick_breaker.exe
 ```
 
+## Test
+`tests/smoke_test.cpp` plays the game with no window: an autopilot keeps the
+paddle under the ball and checks that bricks break, levels clear and a missed
+ball costs a life.
+
+```
+build\Release\smoke_test.exe
+```
+
+## Ported so far
+Paddle, ball, brick grid and layout for all five level maps, armored bricks
+with cracks, collision, score, lives, and moving on to the next level. Not yet:
+spin, power-ups, relics, combos, particles, starfield and sprites.
+
 ## Controls
-Move the mouse to steer the paddle. Click the field to capture the mouse
-(Esc releases it). Press **F** to toggle fullscreen.
+Move the mouse to steer the paddle and click to launch the ball. The first
+click also captures the mouse (Esc releases it). Press **F** to toggle
+fullscreen.
