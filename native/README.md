@@ -15,6 +15,14 @@ cmake --build build --config Release
 build\Release\brick_breaker.exe
 ```
 
+Or run `.\play.ps1` from any PowerShell: it finds cmake, rebuilds if the code
+changed and starts the game. To have a plain `play` command everywhere, add
+this to your PowerShell profile (`notepad $PROFILE`):
+
+```
+function play { & "C:\path\to\brick-breaker\native\play.ps1" @args }
+```
+
 ## Test
 `tests/smoke_test.cpp` plays the game with no window: an autopilot keeps the
 paddle under the ball and checks that bricks break, levels clear and a missed
