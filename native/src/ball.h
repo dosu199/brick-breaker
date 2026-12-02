@@ -6,7 +6,7 @@
 
 struct Paddle;
 
-// Port of src/ball.ts, without Ricochet charges for now.
+// Port of src/ball.ts.
 struct Ball {
   float radius = config::ball::radius;
   float x = 0, y = 0;
@@ -14,6 +14,9 @@ struct Ball {
   float speed = config::ball::speed;
   float speedScale = 1;
   int damage = 1;
+  // Ricochet: wall bounces store charges, up to `maxCharges`.
+  int charges = 0;
+  int maxCharges = 0;
   // A fireball breaks every brick it touches in one hit and flies on through.
   bool fireball = false;
   // How much the direction turns per unit travelled, in radians; positive is clockwise.
@@ -26,6 +29,14 @@ struct Ball {
     float x, y;
   };
   std::deque<Point> trail;
+
+  // A second ball at the same spot, turned by `angle` either way. The turn
+  // that keeps it moving more vertically wins, so it can't end up sliding
+  // sideways forever.
+  Ball split(float angle) const;
+  void charge() {
+    if (charges < maxCharges) ++charges;
+  }
 
   // On the paddle, ready to launch straight up, with no spin.
   void reset(const Paddle& paddle);
@@ -56,4 +67,5 @@ struct Ball {
   void drawTrail() const;
   void drawAura(Vector2 at, float angleNow) const;
   void drawMarker(Vector2 at, float angleNow) const;
+  void drawCharges(Vector2 at) const;
 };

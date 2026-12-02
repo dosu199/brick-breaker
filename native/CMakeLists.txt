@@ -24,12 +24,14 @@ add_library(game_core STATIC
   src/draw.cpp
   src/game.cpp
   src/paddle.cpp
+  src/particles.cpp
   src/powerup.cpp
+  src/relics.cpp
 )
 target_include_directories(game_core PUBLIC src)
 target_link_libraries(game_core PUBLIC raylib)
 
-add_executable(brick_breaker src/main.cpp)
+add_executable(brick_breaker src/main.cpp src/highscore.cpp)
 target_link_libraries(brick_breaker PRIVATE game_core)
 
 # Plays the game with no window to check the rules: ctest -C Release
@@ -46,11 +48,13 @@ FetchContent_Declare(
   GIT_SHALLOW TRUE
 )
 FetchContent_MakeAvailable(doctest)
-add_executable(unit_tests tests/doctest_main.cpp tests/spin_test.cpp tests/powerup_test.cpp)
+add_executable(unit_tests tests/doctest_main.cpp tests/spin_test.cpp tests/powerup_test.cpp tests/relic_test.cpp)
 target_link_libraries(unit_tests PRIVATE game_core doctest::doctest)
 add_test(NAME unit_tests COMMAND unit_tests)
 
 if(MSVC)
+  # The source files are UTF-8 (the UI uses a few symbols like × and ·).
+  add_compile_options(/utf-8)
   target_compile_options(game_core PRIVATE /W4 /permissive-)
   target_compile_options(brick_breaker PRIVATE /W4 /permissive-)
   # No console window in release builds.

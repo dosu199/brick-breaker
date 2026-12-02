@@ -24,8 +24,9 @@ function play { & "C:\path\to\brick-breaker\native\play.ps1" @args }
 ```
 
 ## Test
-`tests/spin_test.cpp` and `tests/powerup_test.cpp` port the rules from
-`../tests/spin.test.js` and `../tests/gameplay.test.js` with
+`tests/spin_test.cpp`, `tests/powerup_test.cpp` and `tests/relic_test.cpp`
+port the rules from `../tests/spin.test.js`, `../tests/gameplay.test.js`,
+`../tests/relics.test.js` and `../tests/particles.test.js` with
 [doctest](https://github.com/doctest/doctest). `tests/smoke_test.cpp` plays
 the game with no window: an autopilot keeps the paddle under the ball and
 checks that bricks break, levels clear and a missed ball costs a life.
@@ -39,11 +40,14 @@ build\Release\smoke_test.exe
 Paddle, ball, brick grid and layout for all five level maps, armored bricks
 with cracks, collision, score, lives, moving on to the next level, and spin
 (curving flight, bounce push, marker, aura, trail, readout and spin blast),
-and all nine power-ups (expand, shrink, slow, fast, magnet, reverse, fireball,
-barrier, extra life) with their badges drawn from the `../img/pu-*.svg` paths.
-Not yet: relics, combos, particles, starfield and sprites.
+all nine power-ups (expand, shrink, slow, fast, magnet, reverse, fireball,
+barrier, extra life) with their badges drawn from the `../img/pu-*.svg` paths,
+all thirteen relics with the pick screen between levels, the combo
+multiplier, sparks and the starfield. The best score is kept in
+`%APPDATA%\BrickBreaker\best.txt`.
 
 ## Controls
 Move the mouse to steer the paddle and click to launch the ball. The first
-click also captures the mouse (Esc releases it). Press **F** to toggle
-fullscreen.
+click also captures the mouse (Esc releases it). Between levels, click a
+card or press **1**-**3** to pick a relic. **P** pauses (so does switching to
+another window) and **F** toggles fullscreen.

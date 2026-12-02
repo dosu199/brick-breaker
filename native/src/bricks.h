@@ -37,6 +37,8 @@ struct Bricks {
 
   explicit Bricks(const config::levels::LevelMap& map);
 
+  // The live bricks in the 8 cells around `brick`.
+  std::vector<Brick*> neighbors(const Brick& brick);
   int remaining() const;
   void draw() const;
 

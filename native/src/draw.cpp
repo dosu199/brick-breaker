@@ -1,6 +1,7 @@
 #include "draw.h"
 
 #include <algorithm>
+#include <cstring>
 
 namespace draw {
 
@@ -20,7 +21,26 @@ float roundness(Rectangle r, float radius) {
 
 Font loadOr(const char* path) {
   if (!FileExists(path)) return GetFontDefault();
-  Font f = LoadFontEx(path, 96, nullptr, 0);
+  // ASCII plus the few symbols the UI uses: · × –
+  std::vector<int> codepoints;
+  for (int c = 32; c < 127; ++c) codepoints.push_back(c);
+  for (int c : {0xB7, 0xD7, 0x2013}) codepoints.push_back(c);
+  // Built by hand rather than with LoadFontEx: its atlas is sized too tight
+  // for the bold face, and the last glyphs got dropped. Skyline packing (1)
+  // fits them all.
+  constexpr int size = 96;
+  int dataSize = 0;
+  unsigned char* data = LoadFileData(path, &dataSize);
+  Font f{};
+  f.baseSize = size;
+  f.glyphCount = static_cast<int>(codepoints.size());
+  f.glyphPadding = 4;
+  f.glyphs = LoadFontData(data, dataSize, size, codepoints.data(), f.glyphCount, FONT_DEFAULT);
+  UnloadFileData(data);
+  if (!f.glyphs) return GetFontDefault();
+  Image atlas = GenImageFontAtlas(f.glyphs, &f.recs, f.glyphCount, size, f.glyphPadding, 1);
+  f.texture = LoadTextureFromImage(atlas);
+  UnloadImage(atlas);
   GenTextureMipmaps(&f.texture);
   SetTextureFilter(f.texture, TEXTURE_FILTER_TRILINEAR);
   return f;
@@ -71,6 +91,44 @@ void textCentered(const char* s, float x, float y, float size, Color color, bool
 void textRight(const char* s, float x, float y, float size, Color color, bool isBold) {
   const Vector2 m = MeasureTextEx(font(isBold), s, size, 0);
   text(s, x - m.x, y, size, color, isBold);
+}
+
+Vector2 measure(const char* s, float size, bool isBold) { return MeasureTextEx(font(isBold), s, size, 0); }
+
+std::vector<std::string> wrap(const char* s, float maxWidth, float size, bool isBold) {
+  std::vector<std::string> lines;
+  std::string line;
+  const char* p = s;
+  while (*p) {
+    const char* end = std::strchr(p, ' ');
+    const std::string word = end ? std::string(p, end) : std::string(p);
+    const std::string candidate = line.empty() ? word : line + " " + word;
+    if (!line.empty() && measure(candidate.c_str(), size, isBold).x > maxWidth) {
+      lines.push_back(line);
+      line = word;
+    } else {
+      line = candidate;
+    }
+    if (!end) break;
+    p = end + 1;
+  }
+  if (!line.empty()) lines.push_back(line);
+  return lines;
+}
+
+void glowText(const char* s, float x, float y, float size, Color color, Color glow, float blur, bool isBold) {
+  const int layers = std::max(1, static_cast<int>(blur / 3));
+  for (int i = layers; i >= 1; --i) {
+    const float grow = static_cast<float>(i) * blur / layers / 3;
+    textCentered(s, x, y - grow / 2, size + grow, Fade(glow, 0.05f), isBold);
+  }
+  textCentered(s, x, y, size, color, isBold);
+}
+
+void roundedRect(Rectangle r, float radius, Color color) { DrawRectangleRounded(r, roundness(r, radius), 12, color); }
+
+void roundedRectLines(Rectangle r, float radius, float thickness, Color color) {
+  DrawRectangleRoundedLinesEx(r, roundness(r, radius), 12, thickness, color);
 }
 
 }  // namespace draw

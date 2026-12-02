@@ -41,7 +41,8 @@ int main() {
       // Reverse mirrors the controls, so mirror the aim too.
       input.mouseX = game.paddle.reversed ? config::view::width - target : target;
     }
-    game.update(input, game.state == GameState::Ready);
+    // Launch when the ball waits; on the upgrade screen take the first relic card.
+    game.update(input, game.state == GameState::Ready, game.state == GameState::Upgrade ? 0 : -1);
     if (game.level != lastLevel) {
       ++levelsCleared;
       lastLevel = game.level;

@@ -51,11 +51,15 @@ std::vector<BrickHit> ballBricks(Ball& ball, Bricks& bricks) {
       const Overlap o = circleRect(ball.x, ball.y, ball.radius, {brick.x, brick.y, brick.width, brick.height});
       if (!o.hit) continue;
 
-      const int damage = brick.hit(ball.fireball ? brick.hitsLeft : ball.damage);
+      // A Ricochet charge adds a point of damage and lets the ball smash
+      // through a brick it breaks instead of bouncing.
+      const bool charged = !ball.fireball && ball.charges > 0;
+      if (charged) --ball.charges;
+      const int damage = brick.hit(ball.fireball ? brick.hitsLeft : ball.damage + (charged ? 1 : 0));
       hits.push_back({&brick, damage, !brick.alive});
 
       // A fireball flies on through, breaking everything it touches.
-      if (ball.fireball) continue;
+      if (ball.fireball || (charged && !brick.alive)) continue;
 
       // Bounce off the side the ball came in from.
       if (std::abs(o.distX) > std::abs(o.distY)) {

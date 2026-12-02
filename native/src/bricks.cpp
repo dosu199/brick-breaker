@@ -119,3 +119,15 @@ void Bricks::draw() const {
     for (const auto& cell : row)
       if (cell) cell->draw();
 }
+
+std::vector<Brick*> Bricks::neighbors(const Brick& brick) {
+  std::vector<Brick*> found;
+  for (int r = brick.row - 1; r <= brick.row + 1; ++r) {
+    for (int c = brick.col - 1; c <= brick.col + 1; ++c) {
+      if (r < 0 || r >= rows || c < 0 || c >= cols) continue;
+      auto& cell = grid[r][c];
+      if (cell && cell->alive && &*cell != &brick) found.push_back(&*cell);
+    }
+  }
+  return found;
+}

@@ -1,5 +1,8 @@
 #pragma once
 
+#include <string>
+#include <vector>
+
 #include "raylib.h"
 
 // Small drawing helpers shared by the game objects.
@@ -22,5 +25,14 @@ void textCentered(const char* text, float x, float y, float size, Color color, b
 // Text with its right edge at x.
 void textRight(const char* text, float x, float y, float size, Color color, bool bold = false);
 void text(const char* text, float x, float y, float size, Color color, bool bold = false);
+// Width and height of `text` drawn at `size`.
+Vector2 measure(const char* text, float size, bool bold = false);
+// Splits `text` into lines no wider than `maxWidth`.
+std::vector<std::string> wrap(const char* text, float maxWidth, float size, bool bold = false);
+// Centred text with a soft halo of `glow` behind it, standing in for the canvas text glow.
+void glowText(const char* text, float x, float y, float size, Color color, Color glow, float blur, bool bold = true);
+
+void roundedRect(Rectangle r, float radius, Color color);
+void roundedRectLines(Rectangle r, float radius, float thickness, Color color);
 
 }  // namespace draw

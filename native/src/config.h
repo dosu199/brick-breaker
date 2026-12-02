@@ -47,6 +47,7 @@ constexpr Color color = {0xa5, 0xf3, 0xfc, 255};
 constexpr Color glowColor = {0x22, 0xd3, 0xee, 255};
 constexpr Color fireballColor = {0xfb, 0x92, 0x3c, 255};
 constexpr Color fireballGlowColor = {0xf9, 0x73, 0x16, 255};
+constexpr Color chargeColor = {0xfd, 0xe0, 0x47, 255};  // Ricochet charge rings
 constexpr float glowBlur = 14;
 }  // namespace ball
 
@@ -166,6 +167,101 @@ constexpr float magnetPull = 0.06f;
 constexpr float magnetMaxSpeed = 4;
 }  // namespace effects
 
+// Consecutive brick hits without touching the paddle build a score multiplier.
+namespace combo {
+constexpr int hitsPerStep = 5;
+constexpr float stepBonus = 0.5f;
+constexpr float maxMultiplier = 4;
+constexpr double popMs = 250;
+constexpr Color color = {0xfd, 0xe0, 0x47, 255};
+}  // namespace combo
+
+// Run-long upgrades. After every cleared level but the last the player picks
+// one of `choices` random relics; owning a relic n times applies `value` n times.
+enum class RelicId { Wide, Lucky, Heavy, SafetyNet, LongFuse, Greed, Steady, SpareHeart,
+                     Volatile, Splitter, Ricochet, Echo, GlassCannon, None };
+constexpr int relicCount = static_cast<int>(RelicId::None);
+enum class Rarity { Common, Rare, Legendary };
+
+namespace relics {
+constexpr int choices = 3;
+constexpr double pickDelayMs = 500;
+namespace card {
+constexpr float width = 230, height = 270, gap = 32, sideMargin = 40;
+}
+struct RarityInfo {
+  const char* name;
+  float weight;  // offer weight
+  Color color;
+};
+constexpr std::array<RarityInfo, 3> rarity = {{
+    {"COMMON", 6, {0x94, 0xa3, 0xb8, 255}},
+    {"RARE", 3, {0x38, 0xbd, 0xf8, 255}},
+    {"LEGENDARY", 1, {0xfa, 0xcc, 0x15, 255}},
+}};
+constexpr int splitEvery = 12;
+constexpr float splitAngle = 0.35f;
+constexpr int maxBalls = 8;
+constexpr Color explosionColor = {0xfb, 0x92, 0x3c, 255};
+constexpr int unlimited = 1000000;  // maxStacks of a relic that can always be picked again
+
+struct Relic {
+  RelicId id;
+  const char* name;
+  const char* description;
+  float value;
+  int maxStacks;
+  Color color;
+  Rarity rarity = Rarity::Common;
+  // Not offered while this relic is owned.
+  RelicId conflicts = RelicId::None;
+};
+
+constexpr std::array<Relic, relicCount> pool = {{
+    {RelicId::Wide, "Wide Paddle", "Paddle is 20% wider.", 0.2f, 3, {0x4a, 0xde, 0x80, 255}},
+    {RelicId::Lucky, "Lucky Charm", "+6% chance that a broken brick drops a power-up.", 0.06f, 3, {0xfa, 0xcc, 0x15, 255}},
+    {RelicId::Heavy, "Heavy Ball", "Every hit deals +1 damage to armored bricks.", 1, 2, {0xcb, 0xd5, 0xe1, 255}},
+    {RelicId::SafetyNet, "Safety Net", "Every launch raises a barrier for 6 seconds.", 6000, 2, {0x2d, 0xd4, 0xbf, 255}},
+    {RelicId::LongFuse, "Long Fuse", "Timed power-ups last 50% longer. Good and bad ones.", 0.5f, 2, {0xfb, 0x92, 0x3c, 255}},
+    {RelicId::Greed, "Greed", "Bricks score 50% more points.", 0.5f, 3, {0xf4, 0x72, 0xb6, 255}},
+    {RelicId::Steady, "Steady Hand", "The ball moves 8% slower.", 0.08f, 2, {0x38, 0xbd, 0xf8, 255}},
+    {RelicId::SpareHeart, "Spare Heart", "Gain one life right now.", 1, unlimited, {0xff, 0x2e, 0x88, 255}},
+    {RelicId::Volatile, "Volatile", "Broken bricks have a 20% chance to explode and hit every brick around them.", 0.2f, 2,
+     {0xf9, 0x73, 0x16, 255}, Rarity::Rare},
+    {RelicId::Splitter, "Splitter", "Every 12th brick you break splits a ball in two. A second copy halves the count.", 1, 2,
+     {0xa7, 0x8b, 0xfa, 255}, Rarity::Rare},
+    {RelicId::Ricochet, "Ricochet", "Wall bounces charge the ball (up to 2). A charged ball hits harder and smashes through.",
+     2, 2, {0xfd, 0xe0, 0x47, 255}, Rarity::Rare},
+    {RelicId::Echo, "Echo", "Power-ups count twice: double duration, two lives. Half as many drop.", 1, 1,
+     {0x67, 0xe8, 0xf9, 255}, Rarity::Rare},
+    {RelicId::GlassCannon, "Glass Cannon", "Double damage and double points. You drop to 1 life and can never hold more.", 1, 1,
+     {0xf1, 0xf5, 0xf9, 255}, Rarity::Legendary, RelicId::SpareHeart},
+}};
+
+constexpr const Relic& get(RelicId id) { return pool[static_cast<int>(id)]; }
+}  // namespace relics
+
+// Sparks from broken bricks.
+namespace particles {
+constexpr int count = 24;
+constexpr float speed = 4.2f;
+constexpr float gravity = 0.14f;
+constexpr float drag = 0.96f;
+constexpr int life = 48;
+constexpr float minSize = 2, maxSize = 4.5f;
+constexpr float sparkChance = 0.25f;  // share of white sparks
+constexpr size_t max = 600;
+constexpr int ringLife = 14;
+constexpr float ringScale = 0.55f;
+}  // namespace particles
+
+// The slowly falling starfield behind the field.
+namespace stars {
+constexpr float density = 0.0004f;
+constexpr float minSpeed = 0.04f, maxSpeed = 0.35f;
+constexpr float twinkleSpeed = 0.03f;
+}  // namespace stars
+
 namespace levels {
 constexpr float speedIncrease = 0.08f;
 
@@ -208,3 +304,5 @@ constexpr double stepSeconds = 1.0 / 60.0;
 }  // namespace config
 
 using config::PowerUpKind;
+using config::Rarity;
+using config::RelicId;

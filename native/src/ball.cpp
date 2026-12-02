@@ -10,6 +10,26 @@ namespace {
 constexpr float radToDeg = 180.0f / config::pi;
 }
 
+Ball Ball::split(float turn) const {
+  Ball copy;
+  copy.x = copy.prevX = x;
+  copy.y = copy.prevY = y;
+  copy.speed = speed;
+  copy.speedScale = speedScale;
+  copy.fireball = fireball;
+  copy.damage = damage;
+  copy.maxCharges = maxCharges;
+  copy.spin = spin;
+  copy.angle = copy.prevAngle = angle;
+  copy.dx = dx;
+  copy.dy = dy;
+  Ball a = copy;
+  Ball b = copy;
+  a.rotate(turn);
+  b.rotate(-turn);
+  return std::abs(a.dy) >= std::abs(b.dy) ? a : b;
+}
+
 void Ball::reset(const Paddle& paddle) {
   x = paddle.x + paddle.width / 2;
   y = paddle.y() - radius;
@@ -96,15 +116,18 @@ void Ball::update(float step) {
   if (x < radius) {
     x = radius;
     dx = std::abs(dx);
+    charge();
     bounceSpin(1, 0);
   } else if (x > maxX) {
     x = maxX;
     dx = -std::abs(dx);
+    charge();
     bounceSpin(-1, 0);
   }
   if (y < radius) {
     y = radius;
     dy = std::abs(dy);
+    charge();
     bounceSpin(0, 1);
   }
 }
@@ -129,6 +152,7 @@ void Ball::draw(float blend) const {
     DrawCircleV(at, radius * 0.55f, Fade(WHITE, 0.85f));  // white core, like the sprite
   }
   drawMarker(at, angleNow);
+  if (charges > 0) drawCharges(at);
 }
 
 // A tail of shrinking, fading flames behind a fireball, pointing away from
@@ -195,4 +219,12 @@ void Ball::drawMarker(Vector2 at, float angleNow) const {
   const float width = std::max(2.0f, radius * 0.3f);
   DrawLineEx(at, tip, width, config::spin::markerColor);
   DrawCircleV(tip, width / 2, config::spin::markerColor);  // round cap
+}
+
+// One ring per stored Ricochet charge.
+void Ball::drawCharges(Vector2 at) const {
+  for (int i = 0; i < charges; ++i) {
+    const float r = radius + 4 + i * 4.0f;
+    DrawRing(at, r - 1, r + 1, 0, 360, 36, Fade(config::ball::chargeColor, 0.9f - i * 0.35f));
+  }
 }

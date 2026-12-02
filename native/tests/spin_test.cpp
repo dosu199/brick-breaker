@@ -81,7 +81,7 @@ TEST_CASE("a right swipe through the game loop sends the ball up and curves it l
   b.dx = 0;
   b.dy = 3;
   b.spin = 0;
-  game.moveBall(b);
+  game.moveBall(0);  // b is balls[0]
   CHECK(b.spin < 0);
   CHECK(game.spinHit.has_value());
   for (int i = 0; i < 20; ++i) b.update();
@@ -285,7 +285,7 @@ BlastResult blastSetup(float strength) {
   b.y = target->y + target->height + b.radius - 1;
   b.dx = 0, b.dy = -4, b.spin = -spin::max * strength;
   const int total = game.bricks.remaining();
-  game.moveBall(b);
+  game.moveBall(0);  // b is balls[0]
   return {!target->alive, total - game.bricks.remaining()};
 }
 

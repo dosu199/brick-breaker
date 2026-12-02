@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <optional>
 #include <random>
 #include <vector>
@@ -8,15 +9,19 @@
 #include "ball.h"
 #include "bricks.h"
 #include "paddle.h"
+#include "particles.h"
 #include "powerup.h"
+#include "relics.h"
 
-enum class GameState { Ready, Playing, Won, Lost };
+// Upgrade is the relic pick screen between levels.
+enum class GameState { Ready, Playing, Upgrade, Won, Lost };
 
-// Port of the core of src/game.ts: levels, lives, score, spin, power-ups and
-// the ball loop. Relics and combos come in later steps.
+// Port of src/game.ts: levels, lives, score, spin, power-ups, relics, combos
+// and the ball loop.
 struct Game {
   Paddle paddle;
   Bricks bricks{config::levels::maps[0]};
+  // The first ball is the main one; Splitter adds more.
   std::vector<Ball> balls;
   GameState state = GameState::Ready;
   int level = 0;
@@ -24,6 +29,18 @@ struct Game {
   int lives = config::lives;
   float ballSpeed = config::ball::speed;
   int tick = 0;  // ticks since the game started, for effects that fade out
+
+  Relics relics;
+  // Brick hits since the ball last touched the paddle.
+  int combo = 0;
+  int bestCombo = 0;
+  std::optional<double> comboPopAt;  // when the multiplier last went up, in ms
+  int splitProgress = 0;             // bricks broken towards the next Splitter split
+
+  // The relic cards on the upgrade screen.
+  std::vector<const Relic*> offers;
+  double upgradeShownAt = 0;
+  float pointerX = config::view::width / 2;  // where the mouse is, for picking a card
 
   // The last paddle hit, shown briefly above the paddle so you can see how much spin it gave.
   struct SpinHit {
@@ -44,9 +61,15 @@ struct Game {
   std::array<double, config::powerUpKindCount> effectsUntil{};
   bool magnetActive = false;
   double barrierRemaining = 0;  // ms
-  // Chance that a broken brick drops a power-up; tests set it to 0 or 1.
+  // Base chance that a broken brick drops a power-up, before relics; tests set it to 0 or 1.
   float dropChance = config::powerUps::dropChance;
+
+  Particles particles;
+  Starfield starfield;
+
   std::mt19937 rng{std::random_device{}()};
+  // Tests set this to make chance rolls predictable; otherwise `rng` is used.
+  std::function<float()> fixedRandom;
 
   Game() { reset(); }
 
@@ -56,7 +79,7 @@ struct Game {
 
   void collectPowerUp(PowerUpKind kind, double now);
   bool isActive(PowerUpKind kind, double now) const;
-  // Sets the paddle, balls, magnet and barrier from the power-ups active at `now`.
+  // Sets the paddle, balls, magnet and barrier from the power-ups and relics active at `now`.
   void applyEffects(double now);
   // Moves falling power-ups (the magnet pulls them) and collects those the paddle catches.
   void updatePowerUps(double now);
@@ -65,28 +88,60 @@ struct Game {
   void startLevel(int index);
   bool isLastLevel() const { return level == static_cast<int>(config::levels::maps.size()) - 1; }
 
-  // One 60 Hz tick. `launch` is true when the player clicked this tick.
-  void update(PointerInput& input, bool launch);
-  // Moves one ball through one tick, in small steps, hitting what it meets.
-  void moveBall(Ball& ball);
+  // One 60 Hz tick. `launch` is true when the player clicked this tick;
+  // `choice` is a card picked with a number key (0 is the first), or -1.
+  void update(PointerInput& input, bool launch, int choice = -1);
+  // Moves balls[index] through one tick, in small steps, hitting what it meets.
+  void moveBall(size_t index);
   // A spinning ball that hits a brick explodes where it is and hits every
   // other live brick inside the blast. `strength` (0 to 1) is the spin the
   // ball had when it hit, before the bounce weakened it.
   std::vector<BrickHit> spinBlast(const Ball& ball, const std::vector<BrickHit>& hits, float strength);
+  // Scores the hits, builds the combo, drops power-ups and runs the relics
+  // that trigger on broken bricks. `ball` is the ball that hit them (the
+  // first ball when null), for Splitter.
+  void handleBrickHits(const std::vector<BrickHit>& hits, const Ball* ball = nullptr);
+
+  float comboMultiplier() const { return comboMultiplier(combo); }
+  static float comboMultiplier(int hits);
+
+  // --- relics ---
+  void pickRelic(int index);
+  // Adds lives; Glass Cannon caps them at 1.
+  void gainLives(int count);
+  struct Card {
+    const Relic* relic;
+    Rectangle box;
+  };
+  struct CardLayout {
+    float scale;
+    std::vector<Card> cards;
+  };
+  CardLayout cardLayout() const;
+  // The card under the mouse is the one a click picks.
+  int hoveredCard() const;
 
   // Draws the field in game units; `blend` is how far between ticks we are.
-  void drawField(float blend) const;
+  void drawField(float blend, float unitsPerPixel = 1) const;
   // Draws the side panels in window pixels, beside the field's box.
-  void drawPanels(Rectangle field, float uiScale) const;
-
-  void handleBrickHits(const std::vector<BrickHit>& hits);
+  void drawPanels(Rectangle field, float uiScale, int bestScore) const;
 
  private:
   Ball newBall() const;
   float random01();
+  void launch(double now);
+  void showUpgrades(double now);
+  void updateUpgrade(double now, bool launch, int choice);
+  void addCombo();
+  void splitBall(const Ball* ball);
+  std::vector<BrickHit> explode(Brick& brick);
   void loseLife();
+
   void drawBarrier() const;
+  void drawCombo() const;
   void drawSpinReadout() const;
   void drawBlasts() const;
+  void drawUpgrades() const;
+  void drawCard(const Card& card, int index, bool hovered, float scale) const;
   void drawMessage(const char* title, const char* subtitle, Color glow) const;
 };
