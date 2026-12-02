@@ -51,6 +51,7 @@ void Game::update(PointerInput& input, bool launchPressed, int choice) {
   ++tick;
   const double now = nowMs();
   pointerX = input.mouseX;
+  broken.clear();
   starfield.update();
   particles.update();
   blasts.erase(std::remove_if(blasts.begin(), blasts.end(),
@@ -282,6 +283,7 @@ void Game::handleBrickHits(const std::vector<BrickHit>& hits, const Ball* ball) 
       continue;
     }
     particles.burst(brick.x, brick.y, brick.width, brick.height, brick.color);
+    broken.push_back({{brick.x, brick.y, brick.width, brick.height}, brick.color});
     if (random01() < chance) {
       PowerUp p;
       p.x = brick.x + brick.width / 2;
@@ -366,9 +368,10 @@ void Game::loseLife() {
 
 // --- drawing -------------------------------------------------------------------
 
-void Game::drawField(float blend, float unitsPerPixel) const {
+void Game::drawField(float blend, float unitsPerPixel, const Debris* debris) const {
   starfield.draw(unitsPerPixel);
   bricks.draw();
+  if (debris) debris->draw(state == GameState::Playing ? blend : 1);
   particles.draw();
   drawBlasts();
   for (const PowerUp& p : powerUps) p.draw();

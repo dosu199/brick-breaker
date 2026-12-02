@@ -41,6 +41,7 @@ struct App {
   bool paused = false;
   double accumulator = 0;
   int best = 0;
+  Debris debris;
 };
 
 App* app = nullptr;
@@ -99,6 +100,8 @@ void frame() {
     a.accumulator += std::min(static_cast<double>(GetFrameTime()), 0.25);
     while (a.accumulator >= config::stepSeconds) {
       game.update(a.input, a.launchRequested, a.choiceRequested);
+      for (const Game::Broken& b : game.broken) a.debris.shatter(b.box, b.color);
+      a.debris.update({game.paddle.x, game.paddle.y(), game.paddle.width, game.paddle.height});
       a.launchRequested = false;
       a.choiceRequested = -1;
       a.accumulator -= config::stepSeconds;
@@ -125,7 +128,7 @@ void frame() {
   BeginScissorMode(static_cast<int>(fit.screen.x), static_cast<int>(fit.screen.y),
                    static_cast<int>(fit.screen.width), static_cast<int>(fit.screen.height));
   BeginMode2D(camera);
-  game.drawField(blend, unitsPerPixel);
+  game.drawField(blend, unitsPerPixel, &a.debris);
   if (a.paused) {
     DrawRectangle(0, 0, static_cast<int>(config::view::width), static_cast<int>(config::view::height), {2, 3, 10, 150});
     draw::glowText("PAUSED", config::view::width / 2, config::view::height / 2 - 40, 44, config::layout::title,

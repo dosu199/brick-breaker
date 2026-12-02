@@ -256,6 +256,15 @@ constexpr int ringLife = 14;
 constexpr float ringScale = 0.55f;
 }  // namespace particles
 
+// Shards of broken bricks, simulated with Box2D (only for looks).
+namespace debris {
+constexpr int shardsPerBrick = 3;
+constexpr size_t maxShards = 150;
+constexpr float gravity = 15;  // m/s², a bit more than Earth so it reads well
+constexpr int lifeTicks = 150;  // shards that haven't fallen out fade away after this
+constexpr int fadeTicks = 40;
+}  // namespace debris
+
 // The slowly falling starfield behind the field.
 namespace stars {
 constexpr float density = 0.0004f;

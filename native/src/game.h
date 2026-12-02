@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "ball.h"
+#include "debris.h"
 #include "bricks.h"
 #include "paddle.h"
 #include "particles.h"
@@ -66,6 +67,12 @@ struct Game {
 
   Particles particles;
   Starfield starfield;
+  // Bricks broken this tick, for the debris; cleared at the start of each tick.
+  struct Broken {
+    Rectangle box;
+    Color color;
+  };
+  std::vector<Broken> broken;
 
   std::mt19937 rng{std::random_device{}()};
   // Tests set this to make chance rolls predictable; otherwise `rng` is used.
@@ -122,7 +129,8 @@ struct Game {
   int hoveredCard() const;
 
   // Draws the field in game units; `blend` is how far between ticks we are.
-  void drawField(float blend, float unitsPerPixel = 1) const;
+  // `debris` (optional) is drawn behind the paddle and ball.
+  void drawField(float blend, float unitsPerPixel = 1, const Debris* debris = nullptr) const;
   // Draws the side panels in window pixels, beside the field's box.
   void drawPanels(Rectangle field, float uiScale, int bestScore) const;
 

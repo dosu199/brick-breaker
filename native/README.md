@@ -26,7 +26,8 @@ function play { & "C:\path\to\brick-breaker\native\play.ps1" @args }
 ## Test
 `tests/spin_test.cpp`, `tests/powerup_test.cpp` and `tests/relic_test.cpp`
 port the rules from `../tests/spin.test.js`, `../tests/gameplay.test.js`,
-`../tests/relics.test.js` and `../tests/particles.test.js` with
+`../tests/relics.test.js` and `../tests/particles.test.js`, and
+`tests/debris_test.cpp` checks the debris, all with
 [doctest](https://github.com/doctest/doctest). `tests/smoke_test.cpp` plays
 the game with no window: an autopilot keeps the paddle under the ball and
 checks that bricks break, levels clear and a missed ball costs a life.
@@ -43,7 +44,9 @@ with cracks, collision, score, lives, moving on to the next level, and spin
 all nine power-ups (expand, shrink, slow, fast, magnet, reverse, fireball,
 barrier, extra life),
 all thirteen relics with the pick screen between levels, the combo
-multiplier, sparks and the starfield. Everything is drawn with the sprites from
+multiplier, sparks and the starfield. New in this version: broken bricks shatter into
+shards that bounce off the walls and the paddle, simulated with
+[Box2D](https://box2d.org/) (only for looks; the ball never touches them). Everything is drawn with the sprites from
 `../img`, rendered to PNG in `assets/` by `tools/svg-to-png.ps1` (run it
 again after changing an SVG; it needs Chrome or Edge). The best score is kept in
 `%APPDATA%\BrickBreaker\best.txt`.

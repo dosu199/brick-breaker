@@ -16,11 +16,27 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(raylib)
 
+# Box2D, only for the cosmetic brick debris: gameplay never touches it.
+set(BOX2D_SAMPLES OFF CACHE BOOL "" FORCE)
+set(BOX2D_BENCHMARKS OFF CACHE BOOL "" FORCE)
+set(BOX2D_DOCS OFF CACHE BOOL "" FORCE)
+set(BOX2D_UNIT_TESTS OFF CACHE BOOL "" FORCE)
+set(BOX2D_VALIDATE OFF CACHE BOOL "" FORCE)
+set(BOX2D_AVX2 OFF CACHE BOOL "" FORCE)  # so the release build runs on any x64 CPU
+FetchContent_Declare(
+  box2d
+  GIT_REPOSITORY https://github.com/erincatto/box2d.git
+  GIT_TAG v3.0.0
+  GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(box2d)
+
 # Everything but main.cpp, shared by the game and the tests.
 add_library(game_core STATIC
   src/ball.cpp
   src/bricks.cpp
   src/collision.cpp
+  src/debris.cpp
   src/draw.cpp
   src/game.cpp
   src/paddle.cpp
@@ -30,7 +46,7 @@ add_library(game_core STATIC
   src/sprites.cpp
 )
 target_include_directories(game_core PUBLIC src)
-target_link_libraries(game_core PUBLIC raylib)
+target_link_libraries(game_core PUBLIC raylib box2d)
 
 add_executable(brick_breaker src/main.cpp src/highscore.cpp)
 target_link_libraries(brick_breaker PRIVATE game_core)
@@ -52,7 +68,7 @@ FetchContent_Declare(
   GIT_SHALLOW TRUE
 )
 FetchContent_MakeAvailable(doctest)
-add_executable(unit_tests tests/doctest_main.cpp tests/spin_test.cpp tests/powerup_test.cpp tests/relic_test.cpp)
+add_executable(unit_tests tests/doctest_main.cpp tests/spin_test.cpp tests/powerup_test.cpp tests/relic_test.cpp tests/debris_test.cpp)
 target_link_libraries(unit_tests PRIVATE game_core doctest::doctest)
 add_test(NAME unit_tests COMMAND unit_tests)
 
