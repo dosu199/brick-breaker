@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <climits>
 #include <cmath>
+#include <cstdio>
 #include <deque>
 #include <string>
 
@@ -15,6 +16,13 @@ constexpr int maxLifeIcons = 5;
 // Canvas text sits on its baseline; raylib's on its top. This turns a
 // browser baseline y into a top y.
 float topFromBaseline(float baseline, float size) { return baseline - size * 0.8f; }
+
+// The combo label that's cracking apart, drawn large into a texture once so
+// it can be cut into pieces. One at a time is enough.
+constexpr float labelRenderSize = 96;
+constexpr float labelPad = 16;  // room for the glow around the text
+RenderTexture2D labelTexture{};
+std::string labelText;
 }  // namespace
 
 void Game::reset() {
@@ -44,7 +52,9 @@ void Game::startLevel(int index) {
   powerUps.clear();
   effectsUntil.fill(0);
   particles.clear();
+  comboBreak.reset();
   state = GameState::Ready;
+  startIntro();
 }
 
 void Game::update(PointerInput& input, bool launchPressed, int choice) {
@@ -52,8 +62,11 @@ void Game::update(PointerInput& input, bool launchPressed, int choice) {
   const double now = nowMs();
   pointerX = input.mouseX;
   broken.clear();
+  collapsed.clear();
+  shake = std::max(0.0f, shake - config::juice::shake::decay);
   starfield.update();
   particles.update();
+  updateComboBreak();
   blasts.erase(std::remove_if(blasts.begin(), blasts.end(),
                               [&](const Blast& b) { return tick - b.at > config::spin::blast::ringTicks; }),
                blasts.end());
@@ -73,6 +86,7 @@ void Game::update(PointerInput& input, bool launchPressed, int choice) {
   paddle.update(input);
 
   if (state == GameState::Ready) {
+    if (introRunning) updateIntro();
     balls.front().reset(paddle);
     if (launchPressed) launch(now);
     return;
@@ -99,6 +113,7 @@ void Game::update(PointerInput& input, bool launchPressed, int choice) {
 // Safety Net raises the barrier on every launch.
 void Game::launch(double now) {
   state = GameState::Playing;
+  finishIntro();  // launching skips the rest of the level intro
   const float barrierMs = relics.bonus(RelicId::SafetyNet);
   if (barrierMs > 0) {
     double& until = effectsUntil[static_cast<int>(PowerUpKind::Barrier)];
@@ -186,7 +201,7 @@ void Game::moveBall(size_t index) {
   for (int i = 0; i < steps; ++i) {
     ball().update(1.0f / steps);
     if (collision::ballPaddle(ball(), paddle)) {  // also sets the spin
-      combo = 0;
+      breakCombo();
       spinHit = SpinHit{ball().spinStrength(), std::abs(paddle.velocity), ball().x, tick};
     }
     if (barrierRemaining > 0 && collision::ballBarrier(ball(), barrierY())) {
@@ -209,6 +224,7 @@ std::vector<BrickHit> Game::spinBlast(const Ball& ball, const std::vector<BrickH
 
   const float radius = maxRadius * strength;
   blasts.push_back({ball.x, ball.y, radius, strength, tick});
+  addShake(config::juice::shake::blastMin + (config::juice::shake::blastMax - config::juice::shake::blastMin) * strength);
   particles.burst(ball.x - radius, ball.y - radius, radius * 2, radius * 2, color, 1 + strength);
   for (auto& row : bricks.grid) {
     for (auto& cell : row) {
@@ -249,6 +265,7 @@ void Game::splitBall(const Ball* ball) {
 // Volatile: a broken brick blasts every brick around it for 1 damage. The
 // hits are returned so they can explode in turn.
 std::vector<BrickHit> Game::explode(Brick& brick) {
+  addShake(config::juice::shake::explosion);
   particles.burst(brick.x - brick.width / 2, brick.y - brick.height, brick.width * 2, brick.height * 3,
                   config::relics::explosionColor, 1.5f);
   std::vector<BrickHit> hits;
@@ -360,10 +377,134 @@ void Game::applyEffects(double now) {
 void Game::loseLife() {
   --lives;
   balls.assign(1, newBall());
-  combo = 0;
+  breakCombo();
+  addShake(config::juice::shake::lifeLost);
   powerUps.clear();
   effectsUntil.fill(0);
   state = lives > 0 ? GameState::Ready : GameState::Lost;
+  if (state == GameState::Lost) collapseBricks();
+}
+
+// --- effects (config::juice) ---------------------------------------------------
+
+// Every brick starts above the field and waits its turn: bottom rows first,
+// and from the middle out within a row.
+void Game::startIntro() {
+  using namespace config::juice::intro;
+  const float middle = static_cast<float>(bricks.cols - 1) / 2;
+  for (auto& row : bricks.grid) {
+    for (auto& cell : row) {
+      if (!cell) continue;
+      Brick& b = *cell;
+      b.dropDelay = (bricks.rows - 1 - b.row) * rowDelay +
+                    static_cast<int>(std::abs(static_cast<float>(b.col) - middle) * colDelay);
+      b.dropY = -(b.y + b.height + startGap);
+      b.dropSpeed = 0;
+      b.landed = false;
+    }
+  }
+  introRunning = true;
+}
+
+// Each brick falls under gravity and bounces when it reaches its spot,
+// losing most of its speed, until it's too slow to bounce again.
+void Game::updateIntro() {
+  using namespace config::juice::intro;
+  bool anyFalling = false;
+  for (auto& row : bricks.grid) {
+    for (auto& cell : row) {
+      if (!cell || cell->landed) continue;
+      Brick& b = *cell;
+      anyFalling = true;
+      if (b.dropDelay > 0) {
+        --b.dropDelay;
+        continue;
+      }
+      b.dropSpeed += gravity;
+      b.dropY += b.dropSpeed;
+      if (b.dropY < 0) continue;
+      // It hit its spot: a few sparks where it lands.
+      particles.burst(b.x, b.y + b.height - 2, b.width, 2, b.color, std::min(0.25f, b.dropSpeed / 60));
+      b.dropY = 0;
+      if (b.dropSpeed < settleSpeed) {
+        b.dropSpeed = 0;
+        b.landed = true;
+      } else {
+        b.dropSpeed = -b.dropSpeed * bounce;
+      }
+    }
+  }
+  introRunning = anyFalling;
+}
+
+void Game::finishIntro() {
+  for (auto& row : bricks.grid) {
+    for (auto& cell : row) {
+      if (!cell) continue;
+      cell->dropY = cell->dropSpeed = 0;
+      cell->dropDelay = 0;
+      cell->landed = true;
+    }
+  }
+  introRunning = false;
+}
+
+void Game::breakCombo() {
+  const float multiplier = comboMultiplier();
+  combo = 0;
+  if (multiplier <= 1) return;
+
+  using namespace config::juice::comboBreak;
+  char label[16];
+  std::snprintf(label, sizeof label, "×%g", multiplier);
+  ComboBreak shatter{label, tick, {}};
+  // The pieces fly apart from the middle, a little upwards, spinning.
+  for (int r = 0; r < rows; ++r) {
+    for (int c = 0; c < cols; ++c) {
+      const float outward = static_cast<float>(c) - static_cast<float>(cols - 1) / 2;
+      ComboBreak::Piece p{c, r, 0, 0, 0, 0, 0, 0};
+      p.dx = outward * 1.4f + (random01() - 0.5f);
+      p.dy = -1.5f - random01() * 2 + static_cast<float>(r) * 0.8f;
+      p.spin = (random01() - 0.5f) * 0.3f;
+      shatter.pieces.push_back(p);
+    }
+  }
+  comboBreak = shatter;
+}
+
+void Game::updateComboBreak() {
+  if (!comboBreak) return;
+  if (tick - comboBreak->at > config::juice::comboBreak::ticks) {
+    comboBreak.reset();
+    return;
+  }
+  for (ComboBreak::Piece& p : comboBreak->pieces) {
+    p.dy += config::juice::comboBreak::gravity;
+    p.x += p.dx;
+    p.y += p.dy;
+    p.angle += p.spin;
+  }
+}
+
+// Every brick left is handed to the debris to come crashing down.
+void Game::collapseBricks() {
+  for (auto& row : bricks.grid) {
+    for (auto& cell : row) {
+      if (!cell || !cell->alive) continue;
+      collapsed.push_back({{cell->x, cell->y, cell->width, cell->height}, cell->color, cell->isArmored()});
+      cell->alive = false;
+    }
+  }
+  addShake(config::juice::shake::collapse);
+}
+
+// A smooth wobble that's strongest right after a big event: trauma squared,
+// so small knocks barely move the field and big ones really shake it.
+Vector2 Game::shakeOffset() const {
+  if (shake <= 0) return {0, 0};
+  const float amount = config::juice::shake::maxOffset * shake * shake;
+  const float t = static_cast<float>(tick);
+  return {amount * std::sin(t * 1.9f) * std::cos(t * 0.7f), amount * std::sin(t * 2.3f + 1.0f) * std::cos(t * 1.1f)};
 }
 
 // --- drawing -------------------------------------------------------------------
@@ -371,13 +512,15 @@ void Game::loseLife() {
 void Game::drawField(float blend, float unitsPerPixel, const Debris* debris) const {
   starfield.draw(unitsPerPixel);
   bricks.draw();
-  if (debris) debris->draw(state == GameState::Playing ? blend : 1);
+  if (debris) debris->draw(blend);  // it keeps falling whatever the state
   particles.draw();
   drawBlasts();
   for (const PowerUp& p : powerUps) p.draw();
   drawBarrier();
   paddle.draw();
-  for (const Ball& ball : balls) ball.draw(state == GameState::Playing ? blend : 1);
+  if (state != GameState::Lost && state != GameState::Won) {
+    for (const Ball& ball : balls) ball.draw(state == GameState::Playing ? blend : 1);
+  }
 
   const std::string subtitle = "Best combo " + std::to_string(bestCombo) + " · Click to play again";
   switch (state) {
@@ -386,6 +529,7 @@ void Game::drawField(float blend, float unitsPerPixel, const Debris* debris) con
       break;
     case GameState::Playing:
       drawCombo();
+      drawComboBreak();
       drawSpinReadout();
       break;
     case GameState::Won:
@@ -395,9 +539,58 @@ void Game::drawField(float blend, float unitsPerPixel, const Debris* debris) con
       drawMessage("GAME OVER", subtitle.c_str(), config::bricks::colors[0]);
       break;
     case GameState::Ready:
+      drawComboBreak();
       draw::textCentered("Click to launch", config::view::width / 2, config::view::height * 0.62f, 20,
                          config::layout::subtle);
       break;
+  }
+}
+
+void Game::prepareDraw() const {
+  if (!comboBreak || comboBreak->label == labelText) return;
+  if (labelTexture.id != 0) UnloadRenderTexture(labelTexture);
+  labelText = comboBreak->label;
+  const Vector2 m = draw::measure(labelText.c_str(), labelRenderSize, true);
+  labelTexture = LoadRenderTexture(static_cast<int>(m.x + 2 * labelPad), static_cast<int>(m.y + 2 * labelPad));
+  SetTextureFilter(labelTexture.texture, TEXTURE_FILTER_BILINEAR);
+  BeginTextureMode(labelTexture);
+  ClearBackground(BLANK);
+  // Fully opaque: drawing see-through text into an empty texture would
+  // square its alpha and leave it faint. The glow is added when it's drawn.
+  draw::textCentered(labelText.c_str(), static_cast<float>(labelTexture.texture.width) / 2, labelPad, labelRenderSize,
+                     config::combo::color, true);
+  EndTextureMode();
+}
+
+// The label in a grid of pieces, each flying and turning on its own, fading out.
+void Game::drawComboBreak() const {
+  if (!comboBreak || comboBreak->label != labelText || labelTexture.id == 0) return;
+  using namespace config::juice::comboBreak;
+  const Texture2D& tex = labelTexture.texture;
+  const float scale = labelSize / labelRenderSize;
+  const float w = static_cast<float>(tex.width) * scale;
+  const float h = static_cast<float>(tex.height) * scale;
+  // Where drawCombo drew the label: centred, with its top at this y.
+  const float textTop = topFromBaseline(config::view::height * 0.68f, labelSize);
+  const float left = config::view::width / 2 - w / 2;
+  const float top = textTop - labelPad * scale;
+
+  const float fade = 1 - static_cast<float>(tick - comboBreak->at) / ticks;
+  const float pieceW = w / cols, pieceH = h / rows;
+  const float srcW = static_cast<float>(tex.width) / cols, srcH = static_cast<float>(tex.height) / rows;
+  for (const ComboBreak::Piece& p : comboBreak->pieces) {
+    // A render texture is stored upside down, hence the flipped source rows.
+    const Rectangle source = {p.col * srcW, static_cast<float>(tex.height) - (p.row + 1) * srcH, srcW, -srcH};
+    const Vector2 center = {left + (p.col + 0.5f) * pieceW + p.x, top + (p.row + 0.5f) * pieceH + p.y};
+    const float degrees = p.angle * 180 / config::pi;
+    const float alpha = std::max(0.0f, fade);
+    // a soft glow: the same piece a little bigger, added on top of the background
+    BeginBlendMode(BLEND_ADDITIVE);
+    DrawTexturePro(tex, source, {center.x, center.y, pieceW * 1.25f, pieceH * 1.25f},
+                   {pieceW * 0.625f, pieceH * 0.625f}, degrees, Fade(WHITE, 0.3f * alpha));
+    EndBlendMode();
+    DrawTexturePro(tex, source, {center.x, center.y, pieceW, pieceH}, {pieceW / 2, pieceH / 2}, degrees,
+                   Fade(WHITE, 0.85f * alpha));
   }
 }
 
@@ -530,7 +723,7 @@ void Game::drawMessage(const char* title, const char* subtitle, Color glow) cons
 
 // Score, best and level on the left of the field; lives and relics on the
 // right, like the HTML panels.
-void Game::drawPanels(Rectangle field, float uiScale, int bestScore) const {
+void Game::drawPanels(Rectangle field, float uiScale, int bestScore, bool shakeOn) const {
   using namespace config::layout;
   const float size = std::max(13.0f, 22 * uiScale);
   const float label = size * 0.75f;
@@ -583,6 +776,7 @@ void Game::drawPanels(Rectangle field, float uiScale, int bestScore) const {
   }
 
   const float hintY = field.y + field.height - gutter - label;
+  draw::text(shakeOn ? "S  shake: on" : "S  shake: off", rightEdge, hintY - label * 3.2f, label, muted);
   draw::text("P  pause", rightEdge, hintY - label * 1.6f, label, muted);
   draw::text("F  fullscreen", rightEdge, hintY, label, muted);
 }

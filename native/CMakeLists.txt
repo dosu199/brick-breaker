@@ -59,7 +59,7 @@ add_library(game_core STATIC
 target_include_directories(game_core PUBLIC src)
 target_link_libraries(game_core PUBLIC raylib box2d)
 
-add_executable(brick_breaker src/main.cpp src/highscore.cpp)
+add_executable(brick_breaker src/main.cpp src/storage.cpp)
 target_link_libraries(brick_breaker PRIVATE game_core)
 if(EMSCRIPTEN)
   # The web build: brick_breaker.html/.js/.wasm/.data, with the assets packed
@@ -91,7 +91,7 @@ FetchContent_Declare(
   GIT_SHALLOW TRUE
 )
 FetchContent_MakeAvailable(doctest)
-add_executable(unit_tests tests/doctest_main.cpp tests/spin_test.cpp tests/powerup_test.cpp tests/relic_test.cpp tests/debris_test.cpp)
+add_executable(unit_tests tests/doctest_main.cpp tests/spin_test.cpp tests/powerup_test.cpp tests/relic_test.cpp tests/debris_test.cpp tests/juice_test.cpp)
 target_link_libraries(unit_tests PRIVATE game_core doctest::doctest)
 add_test(NAME unit_tests COMMAND unit_tests)
 

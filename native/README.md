@@ -44,7 +44,8 @@ License).
 `tests/spin_test.cpp`, `tests/powerup_test.cpp` and `tests/relic_test.cpp`
 port the rules from `../tests/spin.test.js`, `../tests/gameplay.test.js`,
 `../tests/relics.test.js` and `../tests/particles.test.js`, and
-`tests/debris_test.cpp` checks the debris, all with
+`tests/debris_test.cpp` and `tests/juice_test.cpp` check the debris and the
+new effects, all with
 [doctest](https://github.com/doctest/doctest). `tests/smoke_test.cpp` plays
 the game with no window: an autopilot keeps the paddle under the ball and
 checks that bricks break, levels clear and a missed ball costs a life.
@@ -63,13 +64,17 @@ barrier, extra life),
 all thirteen relics with the pick screen between levels, the combo
 multiplier, sparks and the starfield. New in this version: broken bricks shatter into
 shards that bounce off the walls and the paddle, simulated with
-[Box2D](https://box2d.org/) (only for looks; the ball never touches them). Everything is drawn with the sprites from
+[Box2D](https://box2d.org/) (only for looks; the ball never touches them).
+Also new: each level's bricks drop in and bounce into place (click to skip),
+the combo label cracks apart when the combo resets, the wall collapses at
+game over, and the field shakes on big hits. Everything is drawn with the sprites from
 `../img`, rendered to PNG in `assets/` by `tools/svg-to-png.ps1` (run it
-again after changing an SVG; it needs Chrome or Edge). The best score is kept in
-`%APPDATA%\BrickBreaker\best.txt`.
+again after changing an SVG; it needs Chrome or Edge). The best score and the shake setting are kept in
+`%APPDATA%\BrickBreaker`.
 
 ## Controls
 Move the mouse to steer the paddle and click to launch the ball. The first
 click also captures the mouse (Esc releases it). Between levels, click a
 card or press **1**-**3** to pick a relic. **P** pauses (so does switching to
-another window) and **F** toggles fullscreen.
+another window), **S** turns screen shake on or off (remembered) and **F**
+toggles fullscreen.

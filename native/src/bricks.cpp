@@ -23,6 +23,13 @@ int Brick::crackStage() const {
 
 void Brick::draw() const {
   if (!alive) return;
+  if (dropY != 0) {  // still dropping in: draw a copy where it is now
+    Brick moved = *this;
+    moved.y += dropY;
+    moved.dropY = 0;
+    moved.draw();
+    return;
+  }
   const Rectangle r = {x, y, width, height};
   draw::glowRect(r, 4, color, color, config::bricks::glowBlur);
 

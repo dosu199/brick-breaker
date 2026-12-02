@@ -3,7 +3,7 @@
 #include "config.h"
 #include "draw.h"
 #include "game.h"
-#include "highscore.h"
+#include "storage.h"
 #include "raylib.h"
 #include "sprites.h"
 
@@ -41,6 +41,7 @@ struct App {
   bool paused = false;
   double accumulator = 0;
   int best = 0;
+  bool shakeOn = true;
   Debris debris;
 };
 
@@ -94,6 +95,10 @@ void frame() {
   if (IsKeyPressed(KEY_F)) ToggleBorderlessWindowed();
 #endif
   if (IsKeyPressed(KEY_P)) a.paused = !a.paused;
+  if (IsKeyPressed(KEY_S)) {
+    a.shakeOn = !a.shakeOn;
+    storage::save("shake", a.shakeOn ? 1 : 0);
+  }
 #ifndef __EMSCRIPTEN__
   // Switching to another window pauses a game in progress.
   if (!IsWindowFocused() && game.state == GameState::Playing) a.paused = true;
@@ -107,8 +112,12 @@ void frame() {
   } else {
     a.accumulator += std::min(static_cast<double>(GetFrameTime()), 0.25);
     while (a.accumulator >= config::stepSeconds) {
+      const GameState before = game.state;
       game.update(a.input, a.launchRequested, a.choiceRequested);
+      // A new game starts with a clean field: the last one's wreckage goes.
+      if ((before == GameState::Lost || before == GameState::Won) && game.state == GameState::Ready) a.debris.clear();
       for (const Game::Broken& b : game.broken) a.debris.shatter(b.box, b.color);
+      a.debris.collapse(game.collapsed);
       a.debris.update({game.paddle.x, game.paddle.y(), game.paddle.width, game.paddle.height});
       a.launchRequested = false;
       a.choiceRequested = -1;
@@ -118,12 +127,13 @@ void frame() {
   if (game.score > a.best) {
     a.best = game.score;
     if (game.state == GameState::Won || game.state == GameState::Lost || game.state == GameState::Upgrade) {
-      highscore::save(a.best);
+      storage::save("best", a.best);
     }
   }
   const float blend = a.paused ? 1.0f : static_cast<float>(a.accumulator / config::stepSeconds);
 
   // --- draw --------------------------------------------------------------
+  game.prepareDraw();  // off-screen drawing has to happen before BeginDrawing
   BeginDrawing();
   ClearBackground(config::layout::background);
 
@@ -131,6 +141,11 @@ void frame() {
   // window's own resolution: same field on every screen, just sharper.
   Camera2D camera{};
   camera.offset = {fit.screen.x, fit.screen.y};
+  if (a.shakeOn && !a.paused) {
+    const Vector2 shake = game.shakeOffset();
+    camera.offset.x += shake.x * fit.scale;
+    camera.offset.y += shake.y * fit.scale;
+  }
   camera.zoom = fit.scale;
 
   BeginScissorMode(static_cast<int>(fit.screen.x), static_cast<int>(fit.screen.y),
@@ -148,7 +163,7 @@ void frame() {
   EndScissorMode();
 
   DrawRectangleLinesEx(fit.screen, 1, config::layout::fieldBorder);
-  game.drawPanels(fit.screen, GetScreenHeight() / 1000.0f, a.best);
+  game.drawPanels(fit.screen, GetScreenHeight() / 1000.0f, a.best, a.shakeOn);
   EndDrawing();
 }
 
@@ -180,14 +195,15 @@ int main() {
   sprites::load();
 
   App state;
-  state.best = highscore::load();
+  state.best = storage::load("best", 0);
+  state.shakeOn = storage::load("shake", 1) != 0;
   app = &state;
 
 #ifdef __EMSCRIPTEN__
   emscripten_set_main_loop(frame, 0, 1);
 #else
   while (!WindowShouldClose()) frame();
-  if (state.best > 0) highscore::save(state.best);
+  if (state.best > 0) storage::save("best", state.best);
 #endif
 
   sprites::unload();

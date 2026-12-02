@@ -1,9 +1,11 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <functional>
 #include <optional>
 #include <random>
+#include <string>
 #include <vector>
 
 #include "ball.h"
@@ -73,6 +75,27 @@ struct Game {
     Color color;
   };
   std::vector<Broken> broken;
+  // At game over, every brick that was left, for the debris to bring down.
+  // Also cleared at the start of each tick.
+  std::vector<Debris::Piece> collapsed;
+
+  // --- effects with no browser version (config::juice) ---
+  // True while the level's bricks are still dropping into place.
+  bool introRunning = false;
+  // Screen shake "trauma", 0 to 1; it wears off a little every tick.
+  float shake = 0;
+  // The "×n" label cracking apart after the combo reset.
+  struct ComboBreak {
+    std::string label;
+    int at;  // tick it broke
+    struct Piece {
+      int col, row;
+      float x, y;  // offset from where the piece started, in game units
+      float dx, dy, angle, spin;
+    };
+    std::vector<Piece> pieces;
+  };
+  std::optional<ComboBreak> comboBreak;
 
   std::mt19937 rng{std::random_device{}()};
   // Tests set this to make chance rolls predictable; otherwise `rng` is used.
@@ -128,11 +151,18 @@ struct Game {
   // The card under the mouse is the one a click picks.
   int hoveredCard() const;
 
+  void addShake(float amount) { shake = std::min(1.0f, shake + amount); }
+  // How far to move the field this frame for the screen shake, in game units.
+  Vector2 shakeOffset() const;
+
+  // Draws anything that has to be drawn off screen first (the combo label
+  // that's about to crack). Call it before BeginDrawing.
+  void prepareDraw() const;
   // Draws the field in game units; `blend` is how far between ticks we are.
   // `debris` (optional) is drawn behind the paddle and ball.
   void drawField(float blend, float unitsPerPixel = 1, const Debris* debris = nullptr) const;
   // Draws the side panels in window pixels, beside the field's box.
-  void drawPanels(Rectangle field, float uiScale, int bestScore) const;
+  void drawPanels(Rectangle field, float uiScale, int bestScore, bool shakeOn) const;
 
  private:
   Ball newBall() const;
@@ -144,8 +174,16 @@ struct Game {
   void splitBall(const Ball* ball);
   std::vector<BrickHit> explode(Brick& brick);
   void loseLife();
+  void startIntro();
+  void updateIntro();
+  void finishIntro();
+  // The combo resets; a multiplier above x1 cracks apart on screen.
+  void breakCombo();
+  void updateComboBreak();
+  void collapseBricks();
 
   void drawBarrier() const;
+  void drawComboBreak() const;
   void drawCombo() const;
   void drawSpinReadout() const;
   void drawBlasts() const;

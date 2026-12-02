@@ -259,11 +259,53 @@ constexpr float ringScale = 0.55f;
 // Shards of broken bricks, simulated with Box2D (only for looks).
 namespace debris {
 constexpr int shardsPerBrick = 3;
-constexpr size_t maxShards = 150;
+constexpr size_t maxShards = 400;  // room for a whole level collapsing at game over
 constexpr float gravity = 15;  // m/s², a bit more than Earth so it reads well
 constexpr int lifeTicks = 150;  // shards that haven't fallen out fade away after this
 constexpr int fadeTicks = 40;
 }  // namespace debris
+
+// Extra effects with no browser version: the level intro, the combo break,
+// the game-over collapse and screen shake. None of them touch the rules.
+namespace juice {
+// Bricks drop in from above at the start of a level and bounce into place,
+// bottom rows first. Launching skips the rest of it.
+namespace intro {
+constexpr float gravity = 0.9f;      // units per tick², like a heavy brick
+constexpr float bounce = 0.3f;       // share of the speed kept by a bounce
+constexpr float settleSpeed = 2.5f;  // slower landings stop instead of bouncing
+constexpr int rowDelay = 5;          // ticks between rows
+constexpr float colDelay = 0.8f;     // ticks per column away from the middle
+constexpr float startGap = 60;       // how far above the field a brick starts
+}  // namespace intro
+// When the combo resets, its "×n" label cracks into pieces that fall.
+namespace comboBreak {
+constexpr int cols = 3, rows = 2;
+constexpr int ticks = 60;
+constexpr float gravity = 0.35f;
+constexpr float labelSize = 34;  // the label's size on screen, as drawCombo draws it
+}  // namespace comboBreak
+// At game over every remaining brick drops, bottom rows first, onto the
+// paddle and out of the field.
+namespace collapse {
+constexpr int releaseTicks = 45;  // from the first brick letting go to the last
+// The wall lands on a floor at the bottom and piles up; this many ticks
+// after the collapse starts the floor gives way and the pile spills out.
+constexpr int floorTicks = 150;
+constexpr int lifeTicks = 420;
+constexpr int fadeTicks = 60;
+}  // namespace collapse
+// Screen shake: big events add "trauma" (0 to 1) that wears off; the field
+// moves by up to maxOffset x trauma².
+namespace shake {
+constexpr float maxOffset = 14;
+constexpr float decay = 0.03f;  // trauma lost per tick
+constexpr float lifeLost = 0.55f;
+constexpr float collapse = 0.8f;
+constexpr float explosion = 0.12f;  // each Volatile explosion in a chain
+constexpr float blastMin = 0.15f, blastMax = 0.45f;  // spin blast, by spin strength
+}  // namespace shake
+}  // namespace juice
 
 // The slowly falling starfield behind the field.
 namespace stars {

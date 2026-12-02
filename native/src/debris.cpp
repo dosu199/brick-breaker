@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "sprites.h"
+
 namespace {
 
 using namespace config::debris;
@@ -19,7 +21,8 @@ Debris::Debris() {
   def.gravity = {0, gravity};  // y points down, as on screen
   world = b2CreateWorld(&def);
 
-  // Walls and ceiling; no floor, so shards fall out of the field.
+  // Walls and ceiling. No floor, so shards fall out of the field (except
+  // while a collapsing wall piles up: see collapse()).
   b2BodyDef wallsDef = b2DefaultBodyDef();
   const b2BodyId walls = b2CreateBody(world, &wallsDef);
   const b2ShapeDef wallShape = b2DefaultShapeDef();
@@ -40,6 +43,25 @@ Debris::Debris() {
 
 Debris::~Debris() { b2DestroyWorld(world); }
 
+b2BodyId Debris::addBody(Rectangle box, float angle, b2Vec2 velocity, float spin, float gravityScale) {
+  b2BodyDef def = b2DefaultBodyDef();
+  def.type = b2_dynamicBody;
+  def.position = toWorld(box.x + box.width / 2, box.y + box.height / 2);
+  def.rotation = b2MakeRot(angle);
+  def.linearVelocity = velocity;
+  def.angularVelocity = spin;
+  def.gravityScale = gravityScale;
+  const b2BodyId body = b2CreateBody(world, &def);
+
+  b2ShapeDef shapeDef = b2DefaultShapeDef();
+  shapeDef.density = 1;
+  shapeDef.friction = 0.4f;
+  shapeDef.restitution = 0.35f;
+  const b2Polygon shape = b2MakeBox(box.width / 2 / unitsPerMetre, box.height / 2 / unitsPerMetre);
+  b2CreatePolygonShape(body, &shapeDef, &shape);
+  return body;
+}
+
 void Debris::shatter(Rectangle brick, Color color) {
   // Cut the brick into strips of random width.
   float cuts[shardsPerBrick + 1];
@@ -52,28 +74,56 @@ void Debris::shatter(Rectangle brick, Color color) {
     const float height = std::max(3.0f, brick.height * random(0.45f, 0.8f));
     const float cx = brick.x + (cuts[i] + cuts[i + 1]) / 2 * brick.width;
     const float cy = brick.y + brick.height / 2;
-
-    b2BodyDef def = b2DefaultBodyDef();
-    def.type = b2_dynamicBody;
-    def.position = toWorld(cx, cy);
-    def.rotation = b2MakeRot(random(-0.2f, 0.2f));
     // Fly apart from the brick's centre, a little upwards, spinning.
     const float spread = (cx - (brick.x + brick.width / 2)) / std::max(1.0f, brick.width / 2);
-    def.linearVelocity = {spread * random(1.5f, 3.5f) + random(-1, 1), random(-4, -1)};
-    def.angularVelocity = random(-8, 8);
-    const b2BodyId body = b2CreateBody(world, &def);
-
-    b2ShapeDef shapeDef = b2DefaultShapeDef();
-    shapeDef.density = 1;
-    shapeDef.friction = 0.4f;
-    shapeDef.restitution = 0.35f;
-    const b2Polygon box = b2MakeBox(width / 2 / unitsPerMetre, height / 2 / unitsPerMetre);
-    b2CreatePolygonShape(body, &shapeDef, &box);
-
-    shards.push_back({body, width, height, color, 0, def.position, b2Rot_GetAngle(def.rotation)});
+    const b2Vec2 velocity = {spread * random(1.5f, 3.5f) + random(-1, 1), random(-4, -1)};
+    const float angle = random(-0.2f, 0.2f);
+    const b2BodyId body = addBody({cx - width / 2, cy - height / 2, width, height}, angle, velocity, random(-8, 8), 1);
+    shards.push_back({body, width, height, color, false, false, 0, 0, lifeTicks, fadeTicks, b2Body_GetPosition(body), angle});
   }
   // Too many: the oldest go first.
   while (shards.size() > maxShards) removeAt(0);
+}
+
+void Debris::collapse(const std::vector<Piece>& bricks) {
+  if (bricks.empty()) return;
+  namespace collapse = config::juice::collapse;
+  float top = bricks.front().box.y, bottom = top;
+  for (const Piece& p : bricks) {
+    top = std::min(top, p.box.y);
+    bottom = std::max(bottom, p.box.y);
+  }
+  const float rows = std::max(1.0f, bottom - top);
+  // A floor across the bottom for the wall to pile up on, for a while.
+  if (!hasFloor()) {
+    b2BodyDef floorDef = b2DefaultBodyDef();
+    floor = b2CreateBody(world, &floorDef);
+    const float w = config::view::width / unitsPerMetre;
+    const b2Polygon box = b2MakeOffsetBox(w / 2, 1, {w / 2, config::view::height / unitsPerMetre + 1}, 0);
+    const b2ShapeDef floorShape = b2DefaultShapeDef();
+    b2CreatePolygonShape(floor, &floorShape, &box);
+  }
+  floorTicks = collapse::floorTicks;
+  for (const Piece& p : bricks) {
+    // Bottom rows let go first, so the wall comes down from below.
+    const float fromBottom = (bottom - p.box.y) / rows;
+    const int releaseAt = 1 + static_cast<int>(fromBottom * collapse::releaseTicks + random(0, 8));
+    // Slightly smaller than the brick, so neighbours don't start out touching.
+    const Rectangle box = {p.box.x + 1, p.box.y + 1, p.box.width - 2, p.box.height - 2};
+    const b2BodyId body = addBody(box, 0, {0, 0}, 0, 0);
+    shards.push_back({body, p.box.width, p.box.height, p.color, true, p.armored, 0, releaseAt, collapse::lifeTicks,
+                      collapse::fadeTicks,
+                      b2Body_GetPosition(body), 0});
+  }
+  while (shards.size() > maxShards) removeAt(0);
+}
+
+int Debris::released() const {
+  int count = 0;
+  for (const Shard& s : shards) {
+    if (s.whole && s.age >= s.releaseAt) ++count;
+  }
+  return count;
 }
 
 void Debris::update(Rectangle paddleBox) {
@@ -98,12 +148,21 @@ void Debris::update(Rectangle paddleBox) {
     s.prevPosition = b2Body_GetPosition(s.body);
     s.prevAngle = b2Rot_GetAngle(b2Body_GetRotation(s.body));
     ++s.age;
+    if (s.whole && s.age == s.releaseAt) {
+      // Let go: gravity on, and a little nudge so they don't all fall flat.
+      b2Body_SetGravityScale(s.body, 1);
+      b2Body_SetAwake(s.body, true);
+      b2Body_SetLinearVelocity(s.body, {random(-0.6f, 0.6f), random(0, 0.5f)});
+      b2Body_SetAngularVelocity(s.body, random(-1.5f, 1.5f));
+    }
   }
+  // The floor gives way: wake everything resting on it so the pile spills out.
+  if (hasFloor() && --floorTicks <= 0) removeFloor();
   b2World_Step(world, step, 4);
 
   for (size_t i = shards.size(); i-- > 0;) {
     const b2Vec2 p = b2Body_GetPosition(shards[i].body);
-    if (shards[i].age > lifeTicks || p.y * unitsPerMetre > config::view::height + 40) removeAt(i);
+    if (shards[i].age > shards[i].life || p.y * unitsPerMetre > config::view::height + 60) removeAt(i);
   }
 }
 
@@ -112,28 +171,57 @@ void Debris::draw(float blend) const {
     const b2Vec2 p = b2Body_GetPosition(s.body);
     const float angle = b2Rot_GetAngle(b2Body_GetRotation(s.body));
     // Blend the angle the short way round.
-    float turn = angle - s.prevAngle;
-    turn = std::remainder(turn, 2 * config::pi);
+    const float turn = std::remainder(angle - s.prevAngle, 2 * config::pi);
     const float x = (s.prevPosition.x + (p.x - s.prevPosition.x) * blend) * unitsPerMetre;
     const float y = (s.prevPosition.y + (p.y - s.prevPosition.y) * blend) * unitsPerMetre;
     const float degrees = (s.prevAngle + turn * blend) * 180 / config::pi;
-
     // Fade out over the last ticks of its life.
-    const float fade = std::clamp(static_cast<float>(lifeTicks - s.age) / fadeTicks, 0.0f, 1.0f);
-    const Rectangle r = {x, y, s.width, s.height};
-    const Vector2 origin = {s.width / 2, s.height / 2};
-    BeginBlendMode(BLEND_ADDITIVE);
-    DrawRectanglePro({x, y, s.width + 4, s.height + 4}, {origin.x + 2, origin.y + 2}, degrees, Fade(s.color, 0.18f * fade));
-    EndBlendMode();
-    DrawRectanglePro(r, origin, degrees, Fade(s.color, 0.85f * fade));
-    // the dark glass face, like the brick sprite
+    const float fade = std::clamp(static_cast<float>(s.life - s.age) / s.fadeTicks, 0.0f, 1.0f);
+    drawShard(s, x, y, degrees, fade);
+  }
+}
+
+void Debris::drawShard(const Shard& s, float x, float y, float degrees, float fade) const {
+  const Vector2 origin = {s.width / 2, s.height / 2};
+  BeginBlendMode(BLEND_ADDITIVE);
+  const float glow = s.whole ? 6.0f : 4.0f;
+  DrawRectanglePro({x, y, s.width + glow, s.height + glow}, {origin.x + glow / 2, origin.y + glow / 2}, degrees,
+                   Fade(s.color, (s.whole ? 0.25f : 0.18f) * fade));
+  EndBlendMode();
+  DrawRectanglePro({x, y, s.width, s.height}, origin, degrees, Fade(s.color, (s.whole ? 1.0f : 0.85f) * fade));
+
+  // A whole brick wears its sprites, turned with it; a shard gets a plain
+  // dark glass face.
+  const Texture2D* panel = s.whole ? sprites::get(sprites::Id::Brick) : nullptr;
+  if (!panel) {
     DrawRectanglePro({x, y, s.width - 2, s.height - 2}, {origin.x - 1, origin.y - 1}, degrees,
                      Fade({0x06, 0x0a, 0x1a, 255}, 0.55f * fade));
+    return;
+  }
+  auto stamp = [&](const Texture2D& t) {
+    DrawTexturePro(t, {0, 0, static_cast<float>(t.width), static_cast<float>(t.height)}, {x, y, s.width, s.height},
+                   origin, degrees, Fade(WHITE, fade));
+  };
+  stamp(*panel);
+  if (s.armored) {
+    if (const Texture2D* armor = sprites::get(sprites::Id::BrickArmor)) stamp(*armor);
   }
 }
 
 void Debris::clear() {
   while (!shards.empty()) removeAt(shards.size() - 1);
+  if (hasFloor()) removeFloor();
+}
+
+void Debris::removeFloor() {
+  b2DestroyBody(floor);
+  floor = b2_nullBodyId;
+  for (Shard& s : shards) {
+    b2Body_SetAwake(s.body, true);
+    // a little shove, so a pile that has settled tips over the edge
+    const b2Vec2 v = b2Body_GetLinearVelocity(s.body);
+    b2Body_SetLinearVelocity(s.body, {v.x + random(-1, 1), v.y + 0.5f});
+  }
 }
 
 void Debris::removeAt(size_t index) {

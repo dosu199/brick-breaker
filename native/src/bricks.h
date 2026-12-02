@@ -13,6 +13,12 @@ struct Brick {
   int hitsLeft = 1;
   bool alive = true;
   int row = 0, col = 0;
+  // The level intro: how far above its spot the brick is drawn (negative),
+  // how fast it's falling, and the ticks before it starts to drop. Only the
+  // drawing uses these; collisions always use `y`.
+  float dropY = 0, dropSpeed = 0;
+  int dropDelay = 0;
+  bool landed = true;
 
   bool isArmored() const { return maxHits > 1; }
   // Takes up to `damage` hits and returns how many it actually took.
