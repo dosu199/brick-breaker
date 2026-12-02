@@ -51,8 +51,11 @@ std::vector<BrickHit> ballBricks(Ball& ball, Bricks& bricks) {
       const Overlap o = circleRect(ball.x, ball.y, ball.radius, {brick.x, brick.y, brick.width, brick.height});
       if (!o.hit) continue;
 
-      const int damage = brick.hit(ball.damage);
+      const int damage = brick.hit(ball.fireball ? brick.hitsLeft : ball.damage);
       hits.push_back({&brick, damage, !brick.alive});
+
+      // A fireball flies on through, breaking everything it touches.
+      if (ball.fireball) continue;
 
       // Bounce off the side the ball came in from.
       if (std::abs(o.distX) > std::abs(o.distY)) {
@@ -66,6 +69,18 @@ std::vector<BrickHit> ballBricks(Ball& ball, Bricks& bricks) {
     }
   }
   return hits;
+}
+
+bool ballBarrier(Ball& ball, float barrierY) {
+  if (ball.dy <= 0 || ball.y + ball.radius < barrierY) return false;
+  ball.y = barrierY - ball.radius;
+  ball.dy = -ball.dy;
+  ball.bounceSpin(0, -1);
+  return true;
+}
+
+bool paddlePowerUp(const PowerUp& powerUp, const Paddle& paddle) {
+  return circleRect(powerUp.x, powerUp.y, powerUp.radius, {paddle.x, paddle.y(), paddle.width, paddle.height}).hit;
 }
 
 }  // namespace collision

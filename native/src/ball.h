@@ -6,7 +6,7 @@
 
 struct Paddle;
 
-// Port of src/ball.ts, without fireball and Ricochet charges for now.
+// Port of src/ball.ts, without Ricochet charges for now.
 struct Ball {
   float radius = config::ball::radius;
   float x = 0, y = 0;
@@ -14,6 +14,8 @@ struct Ball {
   float speed = config::ball::speed;
   float speedScale = 1;
   int damage = 1;
+  // A fireball breaks every brick it touches in one hit and flies on through.
+  bool fireball = false;
   // How much the direction turns per unit travelled, in radians; positive is clockwise.
   float spin = 0;
   // Which way the marker line on the ball points; spin turns it.
@@ -50,6 +52,7 @@ struct Ball {
   void draw(float blend) const;
 
  private:
+  void drawFlames(Vector2 at) const;
   void drawTrail() const;
   void drawAura(Vector2 at, float angleNow) const;
   void drawMarker(Vector2 at, float angleNow) const;

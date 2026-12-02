@@ -1,16 +1,19 @@
 #pragma once
 
+#include <array>
 #include <optional>
+#include <random>
 #include <vector>
 
 #include "ball.h"
 #include "bricks.h"
 #include "paddle.h"
+#include "powerup.h"
 
 enum class GameState { Ready, Playing, Won, Lost };
 
-// Port of the core of src/game.ts: levels, lives, score, spin and the ball
-// loop. Power-ups, relics and combos come in later steps.
+// Port of the core of src/game.ts: levels, lives, score, spin, power-ups and
+// the ball loop. Relics and combos come in later steps.
 struct Game {
   Paddle paddle;
   Bricks bricks{config::levels::maps[0]};
@@ -36,7 +39,27 @@ struct Game {
   };
   std::vector<Blast> blasts;
 
+  std::vector<PowerUp> powerUps;
+  // When each timed power-up wears off, in ms of game time.
+  std::array<double, config::powerUpKindCount> effectsUntil{};
+  bool magnetActive = false;
+  double barrierRemaining = 0;  // ms
+  // Chance that a broken brick drops a power-up; tests set it to 0 or 1.
+  float dropChance = config::powerUps::dropChance;
+  std::mt19937 rng{std::random_device{}()};
+
   Game() { reset(); }
+
+  // Game time in ms, so durations read like the browser version's.
+  double nowMs() const { return tick * 1000.0 / 60.0; }
+  float barrierY() const { return config::view::height - config::barrier::offset; }
+
+  void collectPowerUp(PowerUpKind kind, double now);
+  bool isActive(PowerUpKind kind, double now) const;
+  // Sets the paddle, balls, magnet and barrier from the power-ups active at `now`.
+  void applyEffects(double now);
+  // Moves falling power-ups (the magnet pulls them) and collects those the paddle catches.
+  void updatePowerUps(double now);
 
   void reset();
   void startLevel(int index);
@@ -56,10 +79,13 @@ struct Game {
   // Draws the side panels in window pixels, beside the field's box.
   void drawPanels(Rectangle field, float uiScale) const;
 
+  void handleBrickHits(const std::vector<BrickHit>& hits);
+
  private:
   Ball newBall() const;
-  void handleBrickHits(const std::vector<BrickHit>& hits);
+  float random01();
   void loseLife();
+  void drawBarrier() const;
   void drawSpinReadout() const;
   void drawBlasts() const;
   void drawMessage(const char* title, const char* subtitle, Color glow) const;

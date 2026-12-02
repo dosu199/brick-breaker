@@ -119,9 +119,34 @@ void Ball::draw(float blend) const {
     drawTrail();
     drawAura(at, angleNow);
   }
-  draw::glowCircle(at, radius, config::ball::color, config::ball::glowColor, config::ball::glowBlur);
-  DrawCircleV(at, radius * 0.55f, Fade(WHITE, 0.85f));  // white core, like the sprite
+  if (fireball) {
+    drawFlames(at);
+    draw::glowCircle(at, radius, config::ball::fireballColor, config::ball::fireballGlowColor,
+                     config::ball::glowBlur * 1.4f);
+    DrawCircleV(at, radius * 0.55f, Fade({0xfe, 0xf0, 0x8a, 255}, 0.9f));  // hot yellow core
+  } else {
+    draw::glowCircle(at, radius, config::ball::color, config::ball::glowColor, config::ball::glowBlur);
+    DrawCircleV(at, radius * 0.55f, Fade(WHITE, 0.85f));  // white core, like the sprite
+  }
   drawMarker(at, angleNow);
+}
+
+// A tail of shrinking, fading flames behind a fireball, pointing away from
+// where it's going (the browser version draws a flame sprite turned the same way).
+void Ball::drawFlames(Vector2 at) const {
+  const float s = std::hypot(dx, dy);
+  if (s == 0) return;
+  const Vector2 back = {-dx / s, -dy / s};
+  BeginBlendMode(BLEND_ADDITIVE);
+  constexpr int flames = 7;
+  for (int i = flames; i >= 1; --i) {
+    const float t = static_cast<float>(i) / flames;
+    const float dist = radius * 2.6f * t;
+    const Vector2 c = {at.x + back.x * dist, at.y + back.y * dist};
+    const Color color = ColorLerp(config::ball::fireballColor, {0xef, 0x44, 0x44, 255}, t);
+    DrawCircleV(c, radius * (1.1f - 0.75f * t), Fade(color, 0.55f * (1 - t) + 0.1f));
+  }
+  EndBlendMode();
 }
 
 // A fading tail that shows the curve; it dims as the spin fades.

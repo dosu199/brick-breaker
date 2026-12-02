@@ -18,6 +18,7 @@ void check(bool ok, const char* what) {
 
 int main() {
   Game game;
+  game.rng.seed(12345);  // the same power-up drops every run
   PointerInput input;
 
   // Launch.
@@ -36,7 +37,9 @@ int main() {
     if (!game.balls.empty()) {
       const Ball& b = game.balls.front();
       if (b.dy < 0) aim = static_cast<float>((ticks * 7919) % 80) - 40;  // pick a new spot on the way up
-      input.mouseX = b.x + aim;
+      const float target = b.x + aim;
+      // Reverse mirrors the controls, so mirror the aim too.
+      input.mouseX = game.paddle.reversed ? config::view::width - target : target;
     }
     game.update(input, game.state == GameState::Ready);
     if (game.level != lastLevel) {

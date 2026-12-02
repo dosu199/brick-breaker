@@ -45,6 +45,8 @@ constexpr float speed = 7.5f;
 constexpr float maxBounceAngle = pi / 3;
 constexpr Color color = {0xa5, 0xf3, 0xfc, 255};
 constexpr Color glowColor = {0x22, 0xd3, 0xee, 255};
+constexpr Color fireballColor = {0xfb, 0x92, 0x3c, 255};
+constexpr Color fireballGlowColor = {0xf9, 0x73, 0x16, 255};
 constexpr float glowBlur = 14;
 }  // namespace ball
 
@@ -115,6 +117,55 @@ constexpr int crackStages = 2;
 
 constexpr int lives = 3;
 
+namespace barrier {
+constexpr float offset = 4;  // how far above the bottom edge it sits
+constexpr Color color = {0x2d, 0xd4, 0xbf, 255};
+constexpr double blinkMs = 2000;  // it blinks for this long before it runs out
+}  // namespace barrier
+
+enum class PowerUpKind { Expand, Slow, Shrink, Fast, Magnet, Reverse, Fireball, Barrier, ExtraLife };
+constexpr int powerUpKindCount = 9;
+
+namespace powerUps {
+constexpr float dropChance = 0.2f;
+constexpr float radius = 11;
+constexpr float fallSpeed = 2;
+constexpr float glowBlur = 12;
+
+struct Type {
+  PowerUpKind kind;
+  float weight;       // rarity: common 4, uncommon 2.5, rare 1.5, epic 1
+  Color color;
+  double durationMs;  // how long a timed power-up lasts
+};
+
+constexpr float common = 4, uncommon = 2.5f, rare = 1.5f, epic = 1;
+constexpr double defaultDurationMs = 5000;
+
+constexpr std::array<Type, powerUpKindCount> types = {{
+    {PowerUpKind::Expand, common, {0x4a, 0xde, 0x80, 255}, defaultDurationMs},
+    {PowerUpKind::Slow, common, {0x38, 0xbd, 0xf8, 255}, defaultDurationMs},
+    {PowerUpKind::Shrink, common, {0xfb, 0x71, 0x85, 255}, defaultDurationMs},
+    {PowerUpKind::Fast, common, {0xc0, 0x84, 0xfc, 255}, defaultDurationMs},
+    {PowerUpKind::Magnet, uncommon, {0xfa, 0xcc, 0x15, 255}, 8000},
+    {PowerUpKind::Reverse, uncommon, {0xef, 0x44, 0x44, 255}, defaultDurationMs},
+    {PowerUpKind::Fireball, uncommon, {0xfb, 0x92, 0x3c, 255}, defaultDurationMs},
+    {PowerUpKind::Barrier, rare, {0x2d, 0xd4, 0xbf, 255}, 10000},
+    {PowerUpKind::ExtraLife, epic, {0xf4, 0x72, 0xb6, 255}, 0},
+}};
+
+constexpr const Type& typeOf(PowerUpKind kind) { return types[static_cast<int>(kind)]; }
+}  // namespace powerUps
+
+namespace effects {
+constexpr float expandScale = 1.5f;
+constexpr float shrinkScale = 1 / 1.5f;
+constexpr float fastScale = 1.5f;
+constexpr float slowScale = 0.6f;
+constexpr float magnetPull = 0.06f;
+constexpr float magnetMaxSpeed = 4;
+}  // namespace effects
+
 namespace levels {
 constexpr float speedIncrease = 0.08f;
 
@@ -155,3 +206,5 @@ constexpr std::array<LevelMap, 5> maps = {{
 constexpr double stepSeconds = 1.0 / 60.0;
 
 }  // namespace config
+
+using config::PowerUpKind;
