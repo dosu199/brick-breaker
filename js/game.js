@@ -207,7 +207,9 @@ class Game {
             if (this.barrierRemaining > 0 && Collision.ballBarrier(ball, this.barrierY())) {
                 this.particles.burst(ball.x - 6, this.barrierY() - 2, 12, 2, CONFIG.barrier.color, 0.4);
             }
-            this.handleBrickHits(Collision.ballBricks(ball, this.bricks.grid), ball);
+            const spin = ball.spinStrength(); // before the bounce weakens it
+            const hits = Collision.ballBricks(ball, this.bricks.grid);
+            this.handleBrickHits([...hits, ...this.spinBlast(ball, hits, spin)], ball);
             if (ball.isBelowScreen())
                 return;
         }
@@ -243,6 +245,22 @@ class Game {
         return this.bricks.neighbors(brick).map(other => {
             const damage = other.hit(1);
             return { brick: other, damage, destroyed: !other.alive };
+        });
+    }
+    // A spinning ball that hits a brick explodes where it is and hits every
+    // other live brick inside the blast. The radius grows with the spin
+    // strength (0 to 1) the ball had when it hit.
+    spinBlast(ball, hits, strength) {
+        const { minStrength, maxRadius, damage, color } = CONFIG.spin.blast;
+        if (hits.length === 0 || strength < minStrength)
+            return [];
+        const blast = { x: ball.x, y: ball.y, radius: maxRadius * strength };
+        this.particles.burst(blast.x - blast.radius, blast.y - blast.radius, blast.radius * 2, blast.radius * 2, color, 1 + strength);
+        const struck = new Set(hits.map(hit => hit.brick));
+        const caught = this.bricks.grid.flat().filter((brick) => !!brick?.alive && !struck.has(brick) && Collision.circleRect(blast, brick) !== null);
+        return caught.map(brick => {
+            const dealt = brick.hit(damage);
+            return { brick, damage: dealt, destroyed: !brick.alive };
         });
     }
     barrierY() {

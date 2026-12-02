@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Brick Breaker</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #02030a; }
+    canvas { display: block; outline: none; }
+    #loading {
+      position: fixed; inset: 0; display: grid; place-items: center;
+      color: #94a3b8; font: 600 16px system-ui, "Segoe UI", sans-serif; letter-spacing: 0.08em;
+    }
+  </style>
+</head>
+<body>
+  <div id="loading">LOADING…</div>
+  <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+  <script>
+    var Module = {
+      canvas: document.getElementById('canvas'),
+      onRuntimeInitialized: function () { document.getElementById('loading').remove(); },
+    };
+  </script>
+  {{{ SCRIPT }}}
+</body>
+</html>

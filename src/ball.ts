@@ -88,7 +88,7 @@ class Ball {
   // negative spin. A still paddle clears the spin.
   spinFromPaddle(paddleVelocity: number): void {
     const { fullSpeed, max } = CONFIG.spin;
-    this.spin = -Math.sign(paddleVelocity) * max * Math.tanh((paddleVelocity / fullSpeed) ** 2);
+    this.spin = -max * Math.tanh(paddleVelocity / fullSpeed);
     if (Math.abs(this.spin) < CONFIG.spin.minSpin) this.spin = 0;
   }
 

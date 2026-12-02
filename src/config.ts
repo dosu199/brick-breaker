@@ -52,16 +52,15 @@ const CONFIG = {
   // and climbs it. The bounce weakens the spin by `bounceFactor`, but the
   // ball keeps spinning the same way.
   spin: {
-    // At full spin the ball flies a circle with a radius of 150 units. That is
-    // tight enough for a hard swipe to loop the ball back down to the paddle
-    // without touching a wall.
-    max: 1 / 150,
+    // At full spin the ball flies a circle with a radius of 250 units. That
+    // bends it hard on the way up but no longer loops it back to the paddle.
+    max: 1 / 250,
     // Paddle speed (units per tick) that gives about 76% of `max`. The spin
-    // grows with the square of the paddle speed, so slow and medium swipes
-    // only bend the ball and a really fast one loops it. It levels off toward
-    // `max` (tanh), so there's no hard cut-off. For example, a paddle speed
-    // of 10 gives about 30% of `max`, 14 about 55%, and 24 about 94%.
-    fullSpeed: 18,
+    // rises with the paddle speed and levels off toward `max` (tanh), so
+    // there's no hard cut-off and even a gentle swipe gives some spin. For
+    // example, a paddle speed of 4 gives about 38% of `max`, 6 about 54%,
+    // 10 about 76% and 16 about 92%.
+    fullSpeed: 10,
     // A paddle moving faster than this (units per tick) ignores where the
     // ball lands on it. The ball leaves straight up and only the spin curves
     // it. A slower paddle sends the ball off at the usual landing-spot angle.
@@ -93,6 +92,16 @@ const CONFIG = {
     // is drawn with a faded wedge over the angle it swept in the last tick.
     visualTurn: 1.2,
     readoutMs: 1200, // how long the spin readout stays above the paddle after a hit
+    // A spinning ball that hits a brick explodes and hits every other brick
+    // within `maxRadius × spin strength` of it for `damage`, so more spin
+    // means a bigger blast. Spin weaker than `minStrength` (a share of `max`)
+    // doesn't explode.
+    blast: {
+      minStrength: 0.2,
+      maxRadius: 120,
+      damage: 1,
+      color: '#e879f9',
+    },
     markerColor: '#0f172a', // dark, because the ball is white in the middle
     auraColor: '#e879f9',
     trailLength: 10,
