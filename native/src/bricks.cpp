@@ -136,10 +136,38 @@ int Bricks::remaining() const {
   return count;
 }
 
+// With the sprites, all bricks are drawn layer by layer (every glowing base,
+// then every panel, armor plate and crack) rather than brick by brick: each
+// switch between shapes and a sprite makes raylib send a separate draw call
+// to the GPU, and brick by brick that was a few hundred calls a frame.
 void Bricks::draw() const {
-  for (const auto& row : grid)
-    for (const auto& cell : row)
-      if (cell) cell->draw();
+  const Texture2D* panel = sprites::get(sprites::Id::Brick);
+  if (!panel) {
+    for (const auto& row : grid)
+      for (const auto& cell : row)
+        if (cell) cell->draw();
+    return;
+  }
+  auto eachLive = [&](auto f) {
+    for (const auto& row : grid)
+      for (const auto& cell : row)
+        if (cell && cell->alive) f(*cell, Rectangle{cell->x, cell->y + cell->dropY, cell->width, cell->height});
+  };
+  eachLive([](const Brick& b, Rectangle r) { draw::glowRect(r, 4, b.color, b.color, config::bricks::glowBlur); });
+  eachLive([&](const Brick&, Rectangle r) { sprites::draw(*panel, r); });
+  if (const Texture2D* armor = sprites::get(sprites::Id::BrickArmor)) {
+    eachLive([&](const Brick& b, Rectangle r) {
+      if (b.isArmored()) sprites::draw(*armor, r);
+    });
+  }
+  const sprites::Id cracks[] = {sprites::Id::BrickCrack1, sprites::Id::BrickCrack2};
+  for (int stage = 1; stage <= config::bricks::crackStages; ++stage) {
+    const Texture2D* crack = sprites::get(cracks[stage - 1]);
+    if (!crack) continue;
+    eachLive([&](const Brick& b, Rectangle r) {
+      if (b.crackStage() == stage) sprites::draw(*crack, r);
+    });
+  }
 }
 
 std::vector<Brick*> Bricks::neighbors(const Brick& brick) {

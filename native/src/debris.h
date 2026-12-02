@@ -70,5 +70,4 @@ class Debris {
   b2BodyId addBody(Rectangle box, float angle, b2Vec2 velocity, float spin, float gravityScale);
   void removeAt(size_t index);
   void removeFloor();
-  void drawShard(const Shard& s, float x, float y, float degrees, float fade) const;
 };

@@ -166,45 +166,59 @@ void Debris::update(Rectangle paddleBox) {
   }
 }
 
+// Drawn layer by layer (every glow, then every body, then the faces and
+// sprites) rather than piece by piece: each switch of blend mode or texture
+// makes raylib send a separate draw call to the GPU, and piece by piece a
+// full collapse was about a thousand calls a frame.
 void Debris::draw(float blend) const {
+  if (shards.empty()) return;
+  struct Placed {
+    const Shard* s;
+    float x, y, degrees, fade;
+  };
+  std::vector<Placed> placed;
+  placed.reserve(shards.size());
   for (const Shard& s : shards) {
     const b2Vec2 p = b2Body_GetPosition(s.body);
     const float angle = b2Rot_GetAngle(b2Body_GetRotation(s.body));
     // Blend the angle the short way round.
     const float turn = std::remainder(angle - s.prevAngle, 2 * config::pi);
-    const float x = (s.prevPosition.x + (p.x - s.prevPosition.x) * blend) * unitsPerMetre;
-    const float y = (s.prevPosition.y + (p.y - s.prevPosition.y) * blend) * unitsPerMetre;
-    const float degrees = (s.prevAngle + turn * blend) * 180 / config::pi;
     // Fade out over the last ticks of its life.
     const float fade = std::clamp(static_cast<float>(s.life - s.age) / s.fadeTicks, 0.0f, 1.0f);
-    drawShard(s, x, y, degrees, fade);
+    placed.push_back({&s, (s.prevPosition.x + (p.x - s.prevPosition.x) * blend) * unitsPerMetre,
+                      (s.prevPosition.y + (p.y - s.prevPosition.y) * blend) * unitsPerMetre,
+                      (s.prevAngle + turn * blend) * 180 / config::pi, fade});
   }
-}
-
-void Debris::drawShard(const Shard& s, float x, float y, float degrees, float fade) const {
-  const Vector2 origin = {s.width / 2, s.height / 2};
-  BeginBlendMode(BLEND_ADDITIVE);
-  const float glow = s.whole ? 6.0f : 4.0f;
-  DrawRectanglePro({x, y, s.width + glow, s.height + glow}, {origin.x + glow / 2, origin.y + glow / 2}, degrees,
-                   Fade(s.color, (s.whole ? 0.25f : 0.18f) * fade));
-  EndBlendMode();
-  DrawRectanglePro({x, y, s.width, s.height}, origin, degrees, Fade(s.color, (s.whole ? 1.0f : 0.85f) * fade));
-
-  // A whole brick wears its sprites, turned with it; a shard gets a plain
-  // dark glass face.
-  const Texture2D* panel = s.whole ? sprites::get(sprites::Id::Brick) : nullptr;
-  if (!panel) {
-    DrawRectanglePro({x, y, s.width - 2, s.height - 2}, {origin.x - 1, origin.y - 1}, degrees,
-                     Fade({0x06, 0x0a, 0x1a, 255}, 0.55f * fade));
-    return;
-  }
-  auto stamp = [&](const Texture2D& t) {
-    DrawTexturePro(t, {0, 0, static_cast<float>(t.width), static_cast<float>(t.height)}, {x, y, s.width, s.height},
-                   origin, degrees, Fade(WHITE, fade));
+  auto rect = [](const Placed& d, float grow, Color color) {
+    const Shard& s = *d.s;
+    DrawRectanglePro({d.x, d.y, s.width + grow, s.height + grow}, {(s.width + grow) / 2, (s.height + grow) / 2},
+                     d.degrees, color);
   };
-  stamp(*panel);
-  if (s.armored) {
-    if (const Texture2D* armor = sprites::get(sprites::Id::BrickArmor)) stamp(*armor);
+
+  BeginBlendMode(BLEND_ADDITIVE);
+  for (const Placed& d : placed) rect(d, d.s->whole ? 6.0f : 4.0f, Fade(d.s->color, (d.s->whole ? 0.25f : 0.18f) * d.fade));
+  EndBlendMode();
+  for (const Placed& d : placed) rect(d, 0, Fade(d.s->color, (d.s->whole ? 1.0f : 0.85f) * d.fade));
+
+  // A whole brick wears its sprites, turned with it; a shard (or a brick
+  // without sprites) gets a plain dark glass face.
+  const Texture2D* panel = sprites::get(sprites::Id::Brick);
+  for (const Placed& d : placed) {
+    if (!d.s->whole || !panel) rect(d, -2, Fade({0x06, 0x0a, 0x1a, 255}, 0.55f * d.fade));
+  }
+  auto stamp = [](const Texture2D& t, const Placed& d) {
+    const Shard& s = *d.s;
+    DrawTexturePro(t, {0, 0, static_cast<float>(t.width), static_cast<float>(t.height)}, {d.x, d.y, s.width, s.height},
+                   {s.width / 2, s.height / 2}, d.degrees, Fade(WHITE, d.fade));
+  };
+  if (!panel) return;
+  for (const Placed& d : placed) {
+    if (d.s->whole) stamp(*panel, d);
+  }
+  if (const Texture2D* armor = sprites::get(sprites::Id::BrickArmor)) {
+    for (const Placed& d : placed) {
+      if (d.s->whole && d.s->armored) stamp(*armor, d);
+    }
   }
 }
 
