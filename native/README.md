@@ -23,6 +23,12 @@ this to your PowerShell profile (`notepad $PROFILE`):
 function play { & "C:\path\to\brick-breaker\native\play.ps1" @args }
 ```
 
+## Release
+`.	oolspackage.ps1` builds a release, runs the tests and zips the game with
+its assets into `distBrickBreaker-windows-x64.zip`. The runtime is linked
+statically, so it runs on any 64-bit Windows 10/11 PC without installing
+anything.
+
 ## Test
 `tests/spin_test.cpp`, `tests/powerup_test.cpp` and `tests/relic_test.cpp`
 port the rules from `../tests/spin.test.js`, `../tests/gameplay.test.js`,

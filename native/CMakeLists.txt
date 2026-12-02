@@ -4,6 +4,10 @@ project(brick_breaker LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Link the C/C++ runtime into the exe (for raylib and Box2D too), so the game
+# runs on a PC without the Visual C++ redistributable.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 # raylib is downloaded and built with the project, so nothing needs installing.
 include(FetchContent)
 set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
