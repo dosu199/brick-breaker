@@ -24,18 +24,21 @@ function play { & "C:\path\to\brick-breaker\native\play.ps1" @args }
 ```
 
 ## Test
-`tests/smoke_test.cpp` plays the game with no window: an autopilot keeps the
-paddle under the ball and checks that bricks break, levels clear and a missed
-ball costs a life.
+`tests/spin_test.cpp` ports the spin rules from `../tests/spin.test.js` with
+[doctest](https://github.com/doctest/doctest). `tests/smoke_test.cpp` plays
+the game with no window: an autopilot keeps the paddle under the ball and
+checks that bricks break, levels clear and a missed ball costs a life.
 
 ```
+build\Release\unit_tests.exe
 build\Release\smoke_test.exe
 ```
 
 ## Ported so far
 Paddle, ball, brick grid and layout for all five level maps, armored bricks
-with cracks, collision, score, lives, and moving on to the next level. Not yet:
-spin, power-ups, relics, combos, particles, starfield and sprites.
+with cracks, collision, score, lives, moving on to the next level, and spin
+(curving flight, bounce push, marker, aura, trail, readout and spin blast).
+Not yet: power-ups, relics, combos, particles, starfield and sprites.
 
 ## Controls
 Move the mouse to steer the paddle and click to launch the ball. The first

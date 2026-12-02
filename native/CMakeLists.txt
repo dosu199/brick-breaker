@@ -37,6 +37,18 @@ add_executable(smoke_test tests/smoke_test.cpp)
 target_link_libraries(smoke_test PRIVATE game_core)
 add_test(NAME smoke_test COMMAND smoke_test)
 
+# Unit tests, ported from ../tests/*.test.js.
+FetchContent_Declare(
+  doctest
+  GIT_REPOSITORY https://github.com/doctest/doctest.git
+  GIT_TAG v2.4.11
+  GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(doctest)
+add_executable(unit_tests tests/doctest_main.cpp tests/spin_test.cpp)
+target_link_libraries(unit_tests PRIVATE game_core doctest::doctest)
+add_test(NAME unit_tests COMMAND unit_tests)
+
 if(MSVC)
   target_compile_options(game_core PRIVATE /W4 /permissive-)
   target_compile_options(brick_breaker PRIVATE /W4 /permissive-)

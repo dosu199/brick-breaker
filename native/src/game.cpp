@@ -24,10 +24,17 @@ void Game::startLevel(int index) {
   bricks = Bricks(config::levels::maps[index]);
   ballSpeed = config::ball::speed * (1 + config::levels::speedIncrease * index);
   balls.assign(1, newBall());
+  spinHit.reset();
+  blasts.clear();
   state = GameState::Ready;
 }
 
 void Game::update(PointerInput& input, bool launch) {
+  ++tick;
+  blasts.erase(std::remove_if(blasts.begin(), blasts.end(),
+                              [&](const Blast& b) { return tick - b.at > config::spin::blast::ringTicks; }),
+               blasts.end());
+
   if (state == GameState::Won || state == GameState::Lost) {
     if (launch) reset();
     return;
@@ -61,13 +68,41 @@ void Game::update(PointerInput& input, bool launch) {
 // can't pass through a brick or the paddle between two ticks.
 void Game::moveBall(Ball& ball) {
   ball.startTick();
+  ball.recordTrail();
   const int steps = std::max(1, static_cast<int>(std::ceil(ball.distancePerTick() / ball.radius)));
   for (int i = 0; i < steps; ++i) {
     ball.update(1.0f / steps);
-    collision::ballPaddle(ball, paddle);
-    handleBrickHits(collision::ballBricks(ball, bricks));
+    if (collision::ballPaddle(ball, paddle)) {  // also sets the spin
+      spinHit = SpinHit{ball.spinStrength(), std::abs(paddle.velocity), ball.x, tick};
+    }
+    const float strength = ball.spinStrength();  // before the bounce weakens it
+    std::vector<BrickHit> hits = collision::ballBricks(ball, bricks);
+    const std::vector<BrickHit> blasted = spinBlast(ball, hits, strength);
+    hits.insert(hits.end(), blasted.begin(), blasted.end());
+    handleBrickHits(hits);
     if (ball.isBelowScreen()) return;
   }
+}
+
+std::vector<BrickHit> Game::spinBlast(const Ball& ball, const std::vector<BrickHit>& hits, float strength) {
+  using namespace config::spin::blast;
+  std::vector<BrickHit> caught;
+  if (hits.empty() || strength < minStrength) return caught;
+
+  const float radius = maxRadius * strength;
+  blasts.push_back({ball.x, ball.y, radius, strength, tick});
+  for (auto& row : bricks.grid) {
+    for (auto& cell : row) {
+      if (!cell || !cell->alive) continue;
+      Brick& brick = *cell;
+      const bool struck = std::any_of(hits.begin(), hits.end(), [&](const BrickHit& h) { return h.brick == &brick; });
+      if (struck) continue;
+      if (!collision::circleRect(ball.x, ball.y, radius, {brick.x, brick.y, brick.width, brick.height}).hit) continue;
+      const int dealt = brick.hit(damage);
+      caught.push_back({&brick, dealt, !brick.alive});
+    }
+  }
+  return caught;
 }
 
 void Game::handleBrickHits(const std::vector<BrickHit>& hits) {
@@ -82,10 +117,13 @@ void Game::loseLife() {
 
 void Game::drawField(float blend) const {
   bricks.draw();
+  drawBlasts();
   paddle.draw();
   for (const Ball& ball : balls) ball.draw(state == GameState::Playing ? blend : 1);
 
-  if (state == GameState::Won) {
+  if (state == GameState::Playing) {
+    drawSpinReadout();
+  } else if (state == GameState::Won) {
     drawMessage("MISSION COMPLETE", "Click to play again", config::layout::accent);
   } else if (state == GameState::Lost) {
     drawMessage("GAME OVER", "Click to play again", config::bricks::colors[0]);
@@ -93,6 +131,33 @@ void Game::drawField(float blend) const {
     draw::textCentered("Click to launch", config::view::width / 2, config::view::height * 0.62f, 20,
                        config::layout::subtle);
   }
+}
+
+// Shows the spin and paddle speed of the last hit for a moment, fading out.
+void Game::drawSpinReadout() const {
+  if (!spinHit) return;
+  const float fade = 1 - static_cast<float>(tick - spinHit->at) / config::spin::readoutTicks;
+  if (fade <= 0) return;
+
+  const float x = std::clamp(spinHit->x, 60.0f, config::view::width - 60);
+  const float y = paddle.y() - 58;
+  draw::textCentered(TextFormat("SPIN %d%%", static_cast<int>(std::lround(spinHit->strength * 100))), x, y, 20,
+                     Fade(config::spin::auraColor, fade), true);
+  draw::textCentered(TextFormat("paddle speed %.1f", spinHit->paddleSpeed), x, y + 22, 12,
+                     Fade(config::layout::subtle, fade), true);
+}
+
+// A ring that grows to the blast radius and fades, with a flash inside it.
+void Game::drawBlasts() const {
+  BeginBlendMode(BLEND_ADDITIVE);
+  for (const Blast& b : blasts) {
+    const float t = static_cast<float>(tick - b.at) / config::spin::blast::ringTicks;
+    const float r = b.radius * (0.4f + 0.6f * std::sqrt(t));
+    const float fade = 1 - t;
+    DrawCircleV({b.x, b.y}, r, Fade(config::spin::blast::color, 0.18f * fade));
+    DrawRing({b.x, b.y}, r - 2 - 3 * b.strength, r, 0, 360, 48, Fade(config::spin::blast::color, 0.9f * fade));
+  }
+  EndBlendMode();
 }
 
 void Game::drawMessage(const char* title, const char* subtitle, Color glow) const {

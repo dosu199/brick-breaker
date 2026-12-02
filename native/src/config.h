@@ -48,12 +48,45 @@ constexpr Color glowColor = {0x22, 0xd3, 0xee, 255};
 constexpr float glowBlur = 14;
 }  // namespace ball
 
+// Spin is how sharply the ball curves: how many radians its direction turns
+// for each unit it travels. Positive spin is clockwise on screen, and the
+// ball's path turns the same way it spins. A paddle hit sets the spin from the
+// paddle's speed; a paddle moving right spins the ball counter-clockwise, so a
+// ball going up curves to the left. Spin never fades in flight. A bounce rubs
+// the spinning surface on what it hits and the friction pushes the ball along
+// it, then the spin weakens by `bounceFactor`. See src/config.ts for the
+// reasoning behind each number.
 namespace spin {
+constexpr float max = 1.0f / 250;     // at full spin the ball flies a circle of radius 250
+constexpr float fullSpeed = 10;       // paddle speed that gives about 76% of max (tanh)
+constexpr float spinLaunchSpeed = 6;  // faster paddles send the ball straight up
+constexpr float bounceFactor = 0.7f;  // a bounce keeps this much of the spin
+constexpr float bounceKick = 0.6f;    // push along the surface at full spin, as a share of speed
+constexpr float minSpin = 0.0002f;    // weaker spin is dropped
 // Paddle speed is averaged over this many ticks (about 83 ms).
 constexpr int paddleWindow = 5;
-// When a ball has no spin, at least this much of its speed is kept vertical,
-// so it can't bounce sideways between the walls forever.
+// When a bounce takes the last of the spin, at least this much of the speed
+// is kept vertical, so the ball can't bounce sideways between the walls forever.
 constexpr float minVerticalRatio = 0.38f;
+// How fast the marker line on the ball turns at full spin, in radians per tick.
+constexpr float visualTurn = 1.2f;
+constexpr int readoutTicks = 72;  // 1200 ms: how long the spin readout stays up
+
+// A spinning ball that hits a brick explodes and hits every other brick
+// within `maxRadius x spin strength` for `damage`. Spin weaker than
+// `minStrength` (a share of `max`) doesn't explode.
+namespace blast {
+constexpr float minStrength = 0.2f;
+constexpr float maxRadius = 120;
+constexpr int damage = 1;
+constexpr Color color = {0xe8, 0x79, 0xf9, 255};
+constexpr int ringTicks = 18;  // how long the blast ring shows
+}  // namespace blast
+
+constexpr Color markerColor = {0x0f, 0x17, 0x2a, 255};  // dark, because the ball is white in the middle
+constexpr Color auraColor = {0xe8, 0x79, 0xf9, 255};
+constexpr int trailLength = 10;
+constexpr Color trailColor = {0xe8, 0x79, 0xf9, 255};
 }  // namespace spin
 
 namespace bricks {
